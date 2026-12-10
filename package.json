@@ -1,0 +1,23 @@
+{
+  "name": "zwergenwald-tannheimer-tal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zwergenwald: A Tannheimer Tal Christmas — A cozy stylized 3D exploration adventure in North Tyrol, Austria",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

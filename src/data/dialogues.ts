@@ -1,0 +1,461 @@
+import type { DialogueLine, SaveDataV1 } from '../types';
+import { VALLEY_BEACON_ZONES } from './zones';
+
+/**
+ * Generates contextual, cozy Tyrolean-flavored English dialogue for all 14 gnomes.
+ */
+export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): DialogueLine[] {
+  if (state.finaleCompleted) {
+    return buildPostFinaleDialogue(gnomeId);
+  }
+
+  switch (gnomeId) {
+    case 'opa_wastl': {
+      const valleyLit = VALLEY_BEACON_ZONES.filter((z) => state.litBeacons.includes(z)).length;
+      if (valleyLit >= 4) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Opa Wastl',
+            text: 'Griaß di, Seppi! All 4 valley beacons across Tannheimer Tal are glowing—are you ready to light the Great Valley Tree?',
+            choices: [
+              { label: 'Light the Great Valley Tree!', action: 'trigger_finale' },
+              { label: 'Just a moment, I want to explore more.' },
+            ],
+          },
+        ];
+      }
+      if (!state.unlockedItems.lantern) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Opa Wastl',
+            text: 'Griaß di, little Seppi! Did you feel that cheeky Alpine wind? It blew out our Christmas lanterns across Tannheimer Tal—from Haldensee all the way to Vilsalpsee!',
+            nextId: 'give_lantern',
+          },
+          {
+            id: 'give_lantern',
+            speaker: 'Opa Wastl',
+            text: 'Take my brass Christmas Lantern! Press [R] (or tap Lantern) to glow warmly. It can melt frost off frozen signs, warm chilly friends, and light our 4 valley beacons.',
+            onEnterAction: 'unlock_lantern',
+            nextId: 'hint',
+          },
+          {
+            id: 'hint',
+            speaker: 'Opa Wastl',
+            text: 'First, help Berti thaw the wooden trail sign by the clearing edge so you can travel across the valley—and watch for red gnome hats peeking from behind the spruces!',
+          },
+        ];
+      }
+      const left = 4 - state.litBeacons.length;
+      return [
+        {
+          id: 'start',
+          speaker: 'Opa Wastl',
+          text: `Servus, Seppi! You've lit ${state.litBeacons.length} of 4 valley beacons and found ${state.foundGnomes.length} of 12 gnomes. Only ${left} beacon${left === 1 ? '' : 's'} left before Christmas Eve night!`,
+          nextId: 'tip',
+        },
+        {
+          id: 'tip',
+          speaker: 'Opa Wastl',
+          text: 'Tip: Collect golden Enchanted Pinecones and steaming Kinderpunsch mugs to boost your Warmth Stamina—it helps you climb tall snow cliffs and scarf-glide!',
+        },
+      ];
+    }
+
+    case 'liesl': {
+      const done = state.completedMiniGames.includes('snowball_toss');
+      if (done) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Liesl',
+            text: 'Heehee, what a snowy throw! Those pine-bells rang all the way to Nesselwängle! Want to play Snowball Pinecone Toss again for fun?',
+            choices: [
+              { label: 'Sure, let’s toss snowballs!', action: 'start_snowball_toss' },
+              { label: 'Maybe later, Servus!' },
+            ],
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Liesl',
+          text: 'Psst! You spotted my pointy red hat peeking out just like on the Zwergenwald welcome sign! Good eyes, Seppi!',
+          nextId: 'invite',
+        },
+        {
+          id: 'invite',
+          speaker: 'Liesl',
+          text: 'I hung 3 golden pine-bells up in the clearing! Hold [F] (or Right-Click) to aim your snowball arc and release to ring all 3 bells—I’ll give you an Enchanted Pinecone!',
+          choices: [
+            { label: 'Let’s play Snowball Toss!', action: 'start_snowball_toss' },
+            { label: 'I’ll come right back!' },
+          ],
+        },
+      ];
+    }
+
+    case 'berti': {
+      if (state.trailSignThawed && state.litBeacons.includes('zwergenwald')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Berti the Carver',
+            text: 'Wunderbar! The trail sign is crisp and readable again, and the Zwergenwald Beacon shines bright! Walk up to the wooden signpost anytime to visit Haldensee, Tannheim, or Vilsalpsee.',
+          },
+        ];
+      }
+      if (!state.unlockedItems.lantern) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Berti the Carver',
+            text: 'Servus, Seppi! The wind froze my carved wooden crossroads sign solid! Go ask Opa Wastl by the Great Valley Tree for his warm Christmas Lantern.',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Berti the Carver',
+          text: 'Aha, you’ve got the warm lantern! Stand right beside the frosted wooden trail sign with your lantern lit to melt the ice—that’ll reopen the trails AND light our Zwergenwald Beacon!',
+        },
+      ];
+    }
+
+    case 'fritzi': {
+      if (!state.unlockedItems.sled) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Fritzi',
+            text: 'Griaß di at Haldensee! Look at that sweeping hill leading straight onto the frozen lake—walking down it would be a crime!',
+            nextId: 'gift',
+          },
+          {
+            id: 'gift',
+            speaker: 'Fritzi',
+            text: 'Here—take my finest handcrafted Tyrolean Wooden Sled! Press [Shift] (or tap Sled) to hop on, carve down snowy hills, and glide smoothly across frozen ice!',
+            onEnterAction: 'unlock_sled',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Fritzi',
+          text: 'Woohoo! That wooden sled flies like a winter robin! Try sliding onto frozen Haldensee and chatting with Resi over by the boathouse pier.',
+        },
+      ];
+    }
+
+    case 'resi': {
+      if (state.litBeacons.includes('haldensee')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Resi',
+            text: 'The Haldensee Beacon reflects across the ice like liquid gold! Thank you, Seppi—you can still glide around the frozen lake anytime.',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Resi',
+          text: 'Servus, Seppi! The gale scattered 4 frosted lake lanterns across frozen Haldensee. Glide out onto the ice with your sled and touch all 4 glowing rings with your lantern lit!',
+          choices: [
+            { label: 'Start the Haldensee Ice-Slide!', action: 'start_ice_slide' },
+            { label: 'I’ll warm up first.' },
+          ],
+        },
+      ];
+    }
+
+    case 'hansi': {
+      if (state.helpedGnomes.includes('hansi')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Hansi',
+            text: 'Brrr—well, not brrr anymore! That lantern warmth and spiced Kinderpunsch saved my toes. Frohe Weihnachten, Seppi!',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Hansi',
+          text: 'B-b-brrr! My fishing hole froze solid and my mittens turned into icicles! Could you share a little glow from your Christmas Lantern?',
+          choices: [
+            { label: 'Hold the warm lantern close!', action: 'help_hansi' },
+            { label: 'Hold on, I’ll grab my lantern!' },
+          ],
+        },
+      ];
+    }
+
+    case 'klara': {
+      if (state.unlockedItems.lebkuchenGift) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Klara the Baker',
+            text: 'Danke schön, Seppi! Hold onto that extra gingerbread Lebkuchen Star—word is a shy fuzzy gnome over at Vilsalpsee has a massive sweet tooth!',
+          },
+        ];
+      }
+      const found = state.lebkuchenFoundIds.length;
+      if (found >= 3) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Klara the Baker',
+            text: 'All 3 of my gingerbread Lebkuchen Stars—rescued from the snowy eaves! Take this warm mug of Kinderpunsch AND a freshly frosted Lebkuchen gift for your travels!',
+            onEnterAction: 'complete_klara',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Klara the Baker',
+          text: `Griaß di! Welcome to Tannheim’s Christkindlmarkt! That naughty mountain gust blew 3 of my golden Lebkuchen Stars onto the snowy chalet porches and stalls (${found}/3 found).`,
+          nextId: 'hint',
+        },
+        {
+          id: 'hint',
+          speaker: 'Klara the Baker',
+          text: 'Bring all 3 back and I’ll share spiced Kinderpunsch and a special Lebkuchen treat!',
+        },
+      ];
+    }
+
+    case 'toni': {
+      if (state.litBeacons.includes('tannheim')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Kapellmeister Toni',
+            text: 'Bravo! Stille Nacht echoed across every chalet roof in Tannheim! Want to ring the chapel Christmas bells again?',
+            choices: [
+              { label: 'Ring the Christmas Bells!', action: 'start_bell_chimes' },
+              { label: 'Maybe later, Servus!' },
+            ],
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Kapellmeister Toni',
+          text: 'Griaß di, young musician! Our onion-dome chapel bells need to chime the Christmas Eve harmony to light the Tannheim Beacon—listen closely and repeat the 4-bell melody!',
+          choices: [
+            { label: 'Let’s ring the Chapel Bells!', action: 'start_bell_chimes' },
+            { label: 'Give me a second to listen around.' },
+          ],
+        },
+      ];
+    }
+
+    case 'pip': {
+      if (state.helpedGnomes.includes('pip')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Pip',
+            text: 'Hehe, being cozy inside a cinnamon-scented market crate is the best seat in Tannheim! Go ring Toni’s chapel bells!',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Pip',
+          text: 'Eep! You found me! I was just guarding the cinnamon apples—and maybe napping a tiny bit. Here, take this shiny Enchanted Pinecone I found under the stall!',
+          onEnterAction: 'help_pip',
+        },
+      ];
+    }
+
+    case 'kramperl': {
+      if (state.unlockedItems.starFlame) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Kramperl',
+            text: 'Heh… nobody’s ever given me a Lebkuchen Star before. Thank you, Seppi! I’ll polish my wooden horns and put on a red bow for the Great Valley Tree tonight!',
+          },
+        ];
+      }
+      if (state.unlockedItems.lebkuchenGift) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Kramperl',
+            text: 'O-oh! Please don’t run away—I know my wooden horns look spooky, I only brought the Summit Star-Flame into my cave to keep the snow from putting it out!',
+            nextId: 'gift',
+          },
+          {
+            id: 'gift',
+            speaker: 'Kramperl',
+            text: 'Wait… is that a fresh Tannheim Lebkuchen Star? For ME?!',
+            choices: [
+              { label: 'Share Klara’s Lebkuchen Star with Kramperl!', action: 'befriend_kramperl' },
+            ],
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Kramperl',
+          text: 'Eep—don’t be scared! I’m Kramperl! I rescued the golden Star-Flame from the snowstorm so it wouldn’t go out…',
+          nextId: 'shy',
+        },
+        {
+          id: 'shy',
+          speaker: 'Kramperl',
+          text: 'You’re welcome to take it to the Great Valley Tree! (And if you ever pass Klara’s bakery in Tannheim, I hear her Lebkuchen is heavenly…)',
+          choices: [
+            { label: 'Reassure Kramperl & accept the Star-Flame!', action: 'befriend_kramperl' },
+            { label: 'I’ll bring you Lebkuchen from Tannheim first!' },
+          ],
+        },
+      ];
+    }
+
+    case 'gretl': {
+      if (state.helpedGnomes.includes('gretl')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Gretl the Mountaineer',
+            text: 'Look at that view of Vilsalpsee framed by snow-capped North Tyrol peaks! Nothing beats an Alpine Christmas Eve.',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Gretl the Mountaineer',
+          text: 'Berg Heil & Griaß di, Seppi! You climbed all the way up to the Vilsalpsee overlook! Warm your mittens with my summit thermos of spiced Kinderpunsch!',
+          onEnterAction: 'help_gretl',
+        },
+      ];
+    }
+
+    case 'niko': {
+      if (state.litBeacons.includes('vilsalpsee')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Niko',
+            text: 'That twilight sled slalom lit up the whole glacial canyon! Want to carve down the Vilsalpsee lantern gates one more time?',
+            choices: [
+              { label: 'Ride the Sled Slalom again!', action: 'start_sled_slalom' },
+              { label: 'Back to the valley, Servus!' },
+            ],
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Niko',
+          text: 'Servus, sledder! Hop on your wooden sled and carve downhill through all 6 golden lantern gates down to the Vilsalpsee shore to light the final mountain beacon!',
+          choices: [
+            { label: 'Start the Twilight Sled Slalom!', action: 'start_sled_slalom' },
+            { label: 'Let me get my sled ready!' },
+          ],
+        },
+      ];
+    }
+
+    case 'sepp_gondolier': {
+      return [
+        {
+          id: 'start',
+          speaker: 'Sepp the Gondolier',
+          text: 'Griaß di at the Neunerköpfle Valley Station! Step up to our red-and-gold alpine gondola cabin and press [E] to glide straight up to the snowy summit!',
+          nextId: 'tip',
+        },
+        {
+          id: 'tip',
+          speaker: 'Sepp the Gondolier',
+          text: 'Watch out for the swirling Schneesturm-Geist near the peak—3 well-aimed snowballs [Hold F] will blow it right back into the clouds! And try sledding down the summit ramps!',
+        },
+      ];
+    }
+
+    case 'anni_cloud': {
+      if (state.gipfelbuchSigned) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Anni the Cloud-Watcher',
+            text: 'Your signature gleams inside the Giant Wooden Gipfelbuch, Seppi! Try putting on your new Golden Summit Star Hat in your 📖 Scrapbook & Wardrobe—then ride the wooden jump ramps back down!',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Anni the Cloud-Watcher',
+          text: 'Berg Heil, Seppi! Welcome to the top of Neunerköpfle—the roof of Tannheimer Tal! Walk right up to our famous Giant Wooden Gipfelbuch behind me to sign your name!',
+          nextId: 'reward',
+        },
+        {
+          id: 'reward',
+          speaker: 'Anni the Cloud-Watcher',
+          text: 'Signing the summit register lights our Bonus Summit Beacon, stamps your Wanderpass, and unlocks the shimmering Golden Summit Star Hat!',
+        },
+      ];
+    }
+
+    default:
+      return [
+        {
+          id: 'start',
+          speaker: 'Forest Gnome',
+          text: 'Griaß di! Frohe Weihnachten in Tannheimer Tal!',
+        },
+      ];
+  }
+}
+
+function buildPostFinaleDialogue(gnomeId: string): DialogueLine[] {
+  const quips: Record<string, [string, string]> = {
+    opa_wastl: [
+      'Opa Wastl',
+      'Look at our Great Valley Tree shining beneath the Tyrolean stars! Frohe Weihnachten, Seppi—you brought the whole valley together!',
+    ],
+    kramperl: [
+      'Kramperl',
+      'Everyone cheered when I showed up with my festive ribbon! Best Christmas Eve in Tannheimer Tal ever!',
+    ],
+    klara: [
+      'Klara the Baker',
+      'Unlimited Kinderpunsch and Lebkuchen stars for every gnome in the Zwergenwald tonight!',
+    ],
+    fritzi: [
+      'Fritzi',
+      'Whenever you fancy another moonlight sled run down Haldensee or Neunerköpfle, the snow is fresh and crisp!',
+    ],
+    sepp_gondolier: [
+      'Sepp the Gondolier',
+      'The Neunerköpfle gondola is running all Christmas night—hop aboard anytime for a starry alpine view!',
+    ],
+    anni_cloud: [
+      'Anni the Cloud-Watcher',
+      'From up here on Neunerköpfle you can see the Great Valley Tree twinkling all the way across North Tyrol!',
+    ],
+  };
+  const [speaker, text] = quips[gnomeId] ?? [
+    'Zwergenwald Gnome',
+    'Frohe Weihnachten, Seppi! The whole valley is twinkling thanks to you!',
+  ];
+  return [{ id: 'start', speaker, text }];
+}

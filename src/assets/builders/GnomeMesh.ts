@@ -1,0 +1,350 @@
+import * as THREE from 'three';
+import type { PlayerMode } from '../../gameplay/PlayerController';
+import type { HatStyle, ScarfStyle } from '../../types';
+import { createGlowHalo } from './CozyDetails';
+
+export interface GnomeMeshOptions {
+  hatColor?: number;
+  coatColor?: number;
+  beardColor?: number;
+  isKrampus?: boolean;
+  withSled?: boolean;
+  withLantern?: boolean;
+  scale?: number;
+}
+
+export interface GnomeRig {
+  root: THREE.Group;
+  bodyPivot: THREE.Group;
+  hatPivot: THREE.Group;
+  scarfTail: THREE.Mesh;
+  leftLeg: THREE.Mesh;
+  rightLeg: THREE.Mesh;
+  lanternGroup: THREE.Group;
+  lanternGlow: THREE.Mesh;
+  lanternLight: THREE.PointLight | null;
+  sledGroup: THREE.Group;
+  setLanternVisible: (visible: boolean, lit: boolean) => void;
+  setCosmetics: (hat: HatStyle, scarf: ScarfStyle) => void;
+  triggerSquash: (scaleY: number) => void;
+  animate: (dt: number, speed: number, mode: PlayerMode, time: number) => void;
+}
+
+export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
+  const hatColor = opts.hatColor ?? 0xd9383a;
+  const coatColor = opts.coatColor ?? 0x1d6b5e;
+  const beardColor = opts.beardColor ?? 0xf7f2e8;
+  const scale = opts.scale ?? 1;
+
+  const root = new THREE.Group();
+  root.scale.setScalar(scale);
+
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const flatMat = (color: number, roughness = 0.8) =>
+    new THREE.MeshStandardMaterial({ color, roughness, flatShading: true });
+
+  // Cozy snow boots / legs
+  const legGeo = new THREE.CapsuleGeometry(0.11, 0.16, 4, 6);
+  const bootMat = flatMat(0x4b3220, 0.9);
+  const leftLeg = new THREE.Mesh(legGeo, bootMat);
+  leftLeg.position.set(-0.14, 0.18, 0);
+  leftLeg.castShadow = true;
+  const rightLeg = new THREE.Mesh(legGeo, bootMat);
+  rightLeg.position.set(0.14, 0.18, 0);
+  rightLeg.castShadow = true;
+  bodyPivot.add(leftLeg, rightLeg);
+
+  // Rounded winter coat torso
+  const coatGeo = new THREE.ConeGeometry(0.37, 0.72, 8);
+  const coatMat = flatMat(opts.isKrampus ? 0x453533 : coatColor, 0.82);
+  const coat = new THREE.Mesh(coatGeo, coatMat);
+  coat.position.y = 0.56;
+  coat.castShadow = true;
+  bodyPivot.add(coat);
+
+  // Cozy scarf collar + fluttering scarf tail (color swappable via Wardrobe!)
+  const scarfColor = opts.isKrampus ? 0xd9383a : 0xf2c94c;
+  const scarfMat = flatMat(scarfColor, 0.75);
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.065, 5, 10), scarfMat);
+  scarfRing.rotation.x = Math.PI / 2;
+  scarfRing.position.y = 0.85;
+  bodyPivot.add(scarfRing);
+
+  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.42), scarfMat);
+  scarfTail.position.set(0, 0.82, -0.28);
+  bodyPivot.add(scarfTail);
+
+  // Mittens
+  const mittenGeo = new THREE.SphereGeometry(0.1, 6, 6);
+  const mittenMat = flatMat(0xc93134);
+  const leftArm = new THREE.Mesh(mittenGeo, mittenMat);
+  leftArm.position.set(-0.32, 0.62, 0.14);
+  const rightArm = new THREE.Mesh(mittenGeo, mittenMat);
+  rightArm.position.set(0.32, 0.62, 0.14);
+  bodyPivot.add(leftArm, rightArm);
+
+  // Rosy round face
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 1), flatMat(0xfbe2c8, 0.75));
+  head.position.y = 1.02;
+  head.castShadow = true;
+  bodyPivot.add(head);
+
+  // Cute button nose
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), flatMat(0xf0a58a, 0.7));
+  nose.position.set(0, 1.0, 0.23);
+  bodyPivot.add(nose);
+
+  // Cheerful eyes
+  const eyeGeo = new THREE.SphereGeometry(0.03, 5, 5);
+  const eyeMat = flatMat(0x1b2320, 0.4);
+  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+  leftEye.position.set(-0.085, 1.06, 0.205);
+  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+  rightEye.position.set(0.085, 1.06, 0.205);
+  bodyPivot.add(leftEye, rightEye);
+
+  // Pointy beard (echoing the Zwergenwald sign gnome!)
+  const beard = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.28, 6), flatMat(beardColor, 0.85));
+  beard.rotation.x = Math.PI;
+  beard.position.set(0, 0.82, 0.18);
+  bodyPivot.add(beard);
+
+  // Signature pointy gnome hat pivot (supports live Wardrobe cosmetic swaps!)
+  const hatPivot = new THREE.Group();
+  hatPivot.position.set(0, 1.16, 0);
+  bodyPivot.add(hatPivot);
+
+  const buildHatVariant = (style: HatStyle): THREE.Group => {
+    const g = new THREE.Group();
+    if (style === 'krampus_horns') {
+      const hornMat = flatMat(0x8e6b4a, 0.75);
+      const leftHorn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.34, 6), hornMat);
+      leftHorn.position.set(-0.16, 0.18, 0.02);
+      leftHorn.rotation.z = 0.42;
+      const rightHorn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.34, 6), hornMat);
+      rightHorn.position.set(0.16, 0.18, 0.02);
+      rightHorn.rotation.z = -0.42;
+      const hood = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.48, 7), flatMat(0x523934, 0.85));
+      hood.position.y = 0.2;
+      hood.castShadow = true;
+      const festiveBow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.08), flatMat(0xd9383a, 0.6));
+      festiveBow.position.set(0, 0.06, 0.22);
+      g.add(hood, leftHorn, rightHorn, festiveBow);
+    } else if (style === 'edelweiss_baker') {
+      const brim = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.56, 8), flatMat(0x1e7563, 0.78));
+      brim.position.y = 0.24;
+      brim.rotation.x = -0.1;
+      brim.castShadow = true;
+      const flower = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.11, 0),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe999, emissiveIntensity: 0.4 }),
+      );
+      flower.position.set(0.18, 0.18, 0.2);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), flatMat(0xf4f8fc, 0.8));
+      tip.position.set(0, 0.54, -0.05);
+      g.add(brim, flower, tip);
+    } else if (style === 'golden_star') {
+      const brim = new THREE.Mesh(
+        new THREE.ConeGeometry(0.35, 0.62, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0xf4c842,
+          emissive: 0xd99616,
+          emissiveIntensity: 0.55,
+          roughness: 0.4,
+          flatShading: true,
+        }),
+      );
+      brim.position.y = 0.27;
+      brim.rotation.x = -0.1;
+      brim.castShadow = true;
+      const star = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.16, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xfff3a6,
+          emissive: 0xffd233,
+          emissiveIntensity: 2.2,
+          flatShading: true,
+        }),
+      );
+      star.position.set(0, 0.68, -0.06);
+      star.name = 'wardrobe_star';
+      g.add(brim, star);
+    } else {
+      const hatBrim = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.62, 8), flatMat(hatColor, 0.78));
+      hatBrim.position.y = 0.27;
+      hatBrim.rotation.x = -0.14;
+      hatBrim.castShadow = true;
+      const hatTip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34, 6), flatMat(hatColor, 0.78));
+      hatTip.position.set(0, 0.64, -0.1);
+      hatTip.rotation.x = -0.45;
+      hatTip.castShadow = true;
+      g.add(hatBrim, hatTip);
+    }
+    return g;
+  };
+
+  let activeHatMesh = buildHatVariant(opts.isKrampus ? 'krampus_horns' : 'classic');
+  hatPivot.add(activeHatMesh);
+
+  // Christmas Lantern held in right mitten + warm additive glow halo
+  const lanternGroup = new THREE.Group();
+  lanternGroup.position.set(0.38, 0.56, 0.26);
+  const lanternFrame = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.08, 0.22, 6),
+    flatMat(0x4b331e, 0.7),
+  );
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.1, 6), flatMat(0x3a2515, 0.7));
+  lanternCap.position.y = 0.14;
+  const lanternGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.075, 6, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0xffd175,
+      emissive: 0xffa833,
+      emissiveIntensity: 2.2,
+      roughness: 0.3,
+    }),
+  );
+  const lanternHalo = createGlowHalo(0xffba49, 1.5, 0.68);
+  lanternHalo.visible = false;
+  lanternGroup.add(lanternFrame, lanternCap, lanternGlow, lanternHalo);
+
+  let lanternLight: THREE.PointLight | null = null;
+  if (opts.withLantern) {
+    lanternLight = new THREE.PointLight(0xffb44c, 0, 12, 1.8);
+    lanternLight.position.set(0, 0.05, 0);
+    lanternGroup.add(lanternLight);
+  }
+  lanternGroup.visible = Boolean(opts.withLantern);
+  bodyPivot.add(lanternGroup);
+
+  // Wooden Alpine Sled (visible while sledding)
+  const sledGroup = new THREE.Group();
+  sledGroup.visible = false;
+  const woodMat = flatMat(0x8c5a32, 0.85);
+  const runnerMat = flatMat(0xc8d4de, 0.35);
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 1.35), woodMat);
+  deck.position.set(0, 0.2, 0);
+  deck.castShadow = true;
+
+  for (const sx of [-0.28, 0.28]) {
+    const runner = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 1.5), runnerMat);
+    runner.position.set(sx, 0.07, 0.05);
+    const curl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.14), woodMat);
+    curl.position.set(sx, 0.2, 0.76);
+    curl.rotation.x = 0.5;
+    sledGroup.add(runner, curl);
+  }
+  sledGroup.add(deck);
+  if (opts.withSled !== false) {
+    root.add(sledGroup);
+  }
+
+  let hatWobble = 0;
+  let squashY = 1.0;
+  let currentHatStyle: HatStyle = opts.isKrampus ? 'krampus_horns' : 'classic';
+
+  return {
+    root,
+    bodyPivot,
+    hatPivot,
+    scarfTail,
+    leftLeg,
+    rightLeg,
+    lanternGroup,
+    lanternGlow,
+    lanternLight,
+    sledGroup,
+    setLanternVisible(visible: boolean, lit: boolean) {
+      lanternGroup.visible = visible;
+      const mat = lanternGlow.material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = lit ? 2.6 : 0.15;
+      lanternHalo.visible = visible && lit;
+      if (lanternLight) {
+        lanternLight.intensity = visible && lit ? 4.4 : 0;
+      }
+    },
+    setCosmetics(hat: HatStyle, scarf: ScarfStyle) {
+      if (hat !== currentHatStyle) {
+        hatPivot.remove(activeHatMesh);
+        activeHatMesh.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.geometry) m.geometry.dispose();
+          if (m.material) {
+            const mats = Array.isArray(m.material) ? m.material : [m.material];
+            mats.forEach((mm) => mm.dispose());
+          }
+        });
+        activeHatMesh = buildHatVariant(hat);
+        hatPivot.add(activeHatMesh);
+        currentHatStyle = hat;
+      }
+      const scarfHex =
+        scarf === 'frost_ice' ? 0x8de2ff : scarf === 'holly_red' ? 0xd9383a : 0xf2c94c;
+      scarfMat.color.setHex(scarfHex);
+      scarfMat.emissive.setHex(scarf === 'frost_ice' ? 0x3596c4 : 0x000000);
+      scarfMat.emissiveIntensity = scarf === 'frost_ice' ? 0.35 : 0;
+    },
+    triggerSquash(scaleY: number) {
+      squashY = scaleY;
+    },
+    animate(dt: number, speed: number, mode: PlayerMode, time: number) {
+      const isSledding = mode === 'SLEDDING';
+      sledGroup.visible = isSledding;
+
+      // Smooth spring return for squash-and-stretch jump/land juice
+      squashY += (1.0 - squashY) * Math.min(1, dt * 11);
+      const invXZ = 1 / Math.sqrt(Math.max(0.5, squashY));
+      bodyPivot.scale.set(invXZ, squashY, invXZ);
+
+      if (isSledding) {
+        bodyPivot.position.y = 0.18;
+        bodyPivot.rotation.x = -0.18;
+        leftLeg.rotation.x = -1.1;
+        rightLeg.rotation.x = -1.1;
+        hatWobble = -0.25 - Math.min(0.35, speed * 0.03);
+      } else if (mode === 'GLIDING') {
+        bodyPivot.position.y = Math.sin(time * 8) * 0.04;
+        bodyPivot.rotation.x = 0.22;
+        leftLeg.rotation.x = 0.4;
+        rightLeg.rotation.x = -0.2;
+        hatWobble = -0.35 + Math.sin(time * 12) * 0.08;
+      } else if (mode === 'CLIMBING') {
+        bodyPivot.position.y = 0;
+        bodyPivot.rotation.x = 0.12;
+        const climbPhase = Math.sin(time * 11);
+        leftLeg.rotation.x = climbPhase * 0.6;
+        rightLeg.rotation.x = -climbPhase * 0.6;
+        hatWobble = 0.1;
+      } else if (speed > 0.35) {
+        const stride = time * (5.5 + speed * 0.9);
+        bodyPivot.position.y = Math.abs(Math.sin(stride)) * 0.12;
+        bodyPivot.rotation.x = Math.min(0.16, speed * 0.02);
+        leftLeg.rotation.x = Math.sin(stride) * 0.7;
+        rightLeg.rotation.x = -Math.sin(stride) * 0.7;
+        hatWobble = Math.sin(stride - 0.5) * 0.16;
+      } else {
+        bodyPivot.position.y = Math.sin(time * 2.4) * 0.025;
+        bodyPivot.rotation.x = 0;
+        leftLeg.rotation.x *= Math.exp(-10 * dt);
+        rightLeg.rotation.x *= Math.exp(-10 * dt);
+        hatWobble = Math.sin(time * 2.2) * 0.04;
+      }
+
+      hatPivot.rotation.x += (hatWobble - hatPivot.rotation.x) * Math.min(1, dt * 10);
+      const star = activeHatMesh.getObjectByName('wardrobe_star');
+      if (star) star.rotation.y = time * 2.4;
+
+      scarfTail.rotation.x =
+        mode === 'GLIDING' || isSledding
+          ? 0.25 + Math.sin(time * 16) * 0.18
+          : -0.2 + Math.sin(time * 4 + speed) * 0.12;
+
+      if (lanternLight && lanternLight.intensity > 0) {
+        lanternLight.intensity = 4.2 + Math.sin(time * 9) * 0.35;
+      }
+    },
+  };
+}
