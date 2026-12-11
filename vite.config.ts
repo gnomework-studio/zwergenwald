@@ -34,8 +34,31 @@ function zwergenwaldOfflinePwaPlugin(): Plugin {
 const CACHE_NAME = ${JSON.stringify(cacheName)};
 const PRECACHE_PATHS = ${JSON.stringify(precacheUrls, null, 2)};
 
+const APP_ID_MARKER = 'name="app-id" content="zwergenwald"';
+
 function toScopedUrl(relPath) {
   return new URL(relPath, self.registration.scope).href;
+}
+
+function fetchWithTimeout(request, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
+function refreshNavigationInBackground(req) {
+  return fetchWithTimeout(req, 3000)
+    .then((resp) => {
+      if (!resp || !resp.ok || resp.redirected) return null;
+      const cloneForCache = resp.clone();
+      return resp.text().then((html) => {
+        if (!html.includes(APP_ID_MARKER)) return null;
+        return caches
+          .open(CACHE_NAME)
+          .then((cache) => cache.put(toScopedUrl('./index.html'), cloneForCache));
+      });
+    })
+    .catch(() => null);
 }
 
 self.addEventListener('install', (event) => {
@@ -71,19 +94,35 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
-        .then((resp) => {
-          if (resp && resp.ok) {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(toScopedUrl('./index.html'), copy));
+      caches
+        .match(toScopedUrl('./index.html'))
+        .then((cached) => cached || caches.match(toScopedUrl('./')))
+        .then((cached) => {
+          if (cached) {
+            event.waitUntil(refreshNavigationInBackground(req));
+            return cached;
           }
-          return resp;
-        })
-        .catch(() =>
-          caches
-            .match(toScopedUrl('./index.html'))
-            .then((cached) => cached || caches.match(toScopedUrl('./'))),
-        ),
+          return fetchWithTimeout(req, 3000).then((resp) => {
+            if (resp && resp.ok && !resp.redirected) {
+              const cloneForCache = resp.clone();
+              event.waitUntil(
+                resp
+                  .clone()
+                  .text()
+                  .then((html) => {
+                    if (html.includes(APP_ID_MARKER)) {
+                      return caches
+                        .open(CACHE_NAME)
+                        .then((cache) => cache.put(toScopedUrl('./index.html'), cloneForCache));
+                    }
+                    return null;
+                  })
+                  .catch(() => null),
+              );
+            }
+            return resp;
+          });
+        }),
     );
     return;
   }
@@ -92,7 +131,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(req).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((resp) => {
-        if (resp && resp.ok && resp.type === 'basic') {
+        if (resp && resp.ok && !resp.redirected && resp.type === 'basic') {
           const copy = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }
