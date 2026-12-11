@@ -1,18 +1,33 @@
-import type { HatStyle, SaveDataV1, ScarfStyle, ZoneId } from '../types';
+import type { CompanionSaveState, HatStyle, SaveDataV1, ScarfStyle, ZoneId } from '../types';
 import { createFreshSave, SaveManager } from '../core/SaveManager';
 import { VALLEY_BEACON_ZONES } from '../data/zones';
 import { GNOMES } from '../data/gnomes';
 import type { EventBus } from '../core/EventBus';
+import { CompanionManager } from './CompanionManager';
 
 export class QuestManager {
   private state: SaveDataV1;
   private readonly saveManager: SaveManager;
   private readonly bus: EventBus;
+  public readonly companions: CompanionManager;
+  private dirty = false;
 
   constructor(saveManager: SaveManager, bus: EventBus, initial?: SaveDataV1) {
     this.saveManager = saveManager;
     this.bus = bus;
     this.state = initial ?? saveManager.load();
+    this.companions = new CompanionManager(
+      {
+        getCompanionState: (): CompanionSaveState => this.state.companions,
+        getPlaytimeSeconds: () => this.state.playtimeSeconds,
+        getValleyBeaconCount: () => this.getValleyBeaconCount(),
+        persistDiscrete: (reason) => this.persist(reason),
+        markDirtyForPeriodicSave: () => {
+          this.dirty = true;
+        },
+      },
+      bus,
+    );
   }
 
   getState(): Readonly<SaveDataV1> {
@@ -21,9 +36,29 @@ export class QuestManager {
 
   resetNewGame(): void {
     this.state = createFreshSave();
+    this.dirty = false;
     this.saveManager.save(this.state);
     this.bus.emit('stateChanged', { reason: 'new_game' });
     this.bus.emit('actChanged', { act: this.getCurrentAct() });
+  }
+
+  exportSaveJson(): string {
+    return this.saveManager.exportJson(this.state);
+  }
+
+  restoreSave(nextState: SaveDataV1): void {
+    this.state = nextState;
+    this.dirty = false;
+    this.saveManager.save(this.state);
+    this.bus.emit('stateChanged', { reason: 'save_restored' });
+    this.bus.emit('actChanged', { act: this.getCurrentAct() });
+  }
+
+  /** Flushes in-memory playtime & companion meters to localStorage (called ~every 10s + on hide). */
+  flushSave(force = false): void {
+    if (!force && !this.dirty) return;
+    this.dirty = false;
+    this.saveManager.save(this.state);
   }
 
   /** Number of core valley beacons lit (0..4); Neunerköpfle is a bonus 5th summit beacon! */
@@ -47,6 +82,7 @@ export class QuestManager {
 
   addPlaytime(seconds: number): void {
     this.state.playtimeSeconds += seconds;
+    this.dirty = true;
   }
 
   markGnomeFound(gnomeId: string, name: string): boolean {
@@ -246,6 +282,7 @@ export class QuestManager {
   }
 
   private persist(reason: string): void {
+    this.dirty = false;
     this.saveManager.save(this.state);
     this.bus.emit('stateChanged', { reason });
   }

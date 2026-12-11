@@ -2,9 +2,26 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { HeightmapTerrain } from '../src/world/HeightmapTerrain';
 import { CollisionWorld } from '../src/world/CollisionWorld';
-import { createFreshSave, migrateSave, SaveManager } from '../src/core/SaveManager';
+import {
+  createFreshSave,
+  migrateSave,
+  parseBackupSaveJson,
+  SaveManager,
+} from '../src/core/SaveManager';
 import { EventBus } from '../src/core/EventBus';
 import { QuestManager } from '../src/gameplay/QuestManager';
+import {
+  EGG_HATCH_SECONDS,
+  getCompanionLeaning,
+  getCompanionMood,
+  GROWTH_BABY_TO_YOUNG,
+  GROWTH_YOUNG_TO_GROWN,
+  resolveCareStyle,
+  resolveEvolutionElement,
+  sanitizeCompanionName,
+} from '../src/gameplay/CompanionManager';
+import { COMPANION_FORMS } from '../src/data/companions';
+import { createCompanionRig } from '../src/assets/builders/CompanionMesh';
 import { BELL_ROUNDS, BellChimesLogic } from '../src/gameplay/minigames/BellChimesLogic';
 import { buildGnomeDialogue } from '../src/data/dialogues';
 import { GNOMES } from '../src/data/gnomes';
@@ -195,7 +212,7 @@ describe('v2.0 Migration, Scrapbook, Wardrobe & Neunerköpfle Gipfelbuch', () =>
       trailSignThawed: true,
     };
     const migrated = migrateSave(legacyV1);
-    expect(migrated.version).toBe(2);
+    expect(migrated.version).toBe(3);
     expect(migrated.currentZone).toBe('tannheim');
     expect(migrated.litBeacons).toEqual(['zwergenwald', 'haldensee']);
     expect(migrated.unlockedItems.sled).toBe(true);
@@ -317,4 +334,228 @@ describe('Snowball Aiming & Alpine Folklore Baddies', () => {
     expect(fly.group.visible).toBe(false);
   });
 });
+
+describe('Waldfreund Phase 1: Save v3, Migration, Evolution, Care & CompanionMesh', () => {
+  it('migrates a realistic, fully progressed v2 save fixture to v3 without losing any field and supports backup/restore', () => {
+    const realisticV2Fixture = {
+      version: 2,
+      currentZone: 'neunerkoepfle',
+      litBeacons: ['zwergenwald', 'haldensee', 'tannheim', 'vilsalpsee', 'neunerkoepfle'],
+      foundGnomes: GNOMES.map((g) => g.id),
+      helpedGnomes: ['hansi', 'klara', 'pip', 'gretl', 'kramperl'],
+      collectedWarmthIds: ['zw_p1', 'hs_hansi_cocoa', 'th_klara_cocoa', 'th_pip_pinecone', 'vs_gretl_cocoa'],
+      completedMiniGames: ['snowball_toss', 'ice_slide', 'bell_chimes', 'sled_slalom'],
+      thawedIds: ['trail_sign', 'ice_gate'],
+      lebkuchenFoundIds: ['lb_1', 'lb_2', 'lb_3'],
+      stamps: [
+        'stamp_zwergenwald',
+        'stamp_haldensee',
+        'stamp_tannheim',
+        'stamp_vilsalpsee',
+        'stamp_neunerkoepfle',
+      ],
+      scaredBaddies: ['zw_krampus', 'hs_frost_percht', 'th_snow_goblin', 'vs_eis_riese', 'nk_schneesturm'],
+      equippedHat: 'golden_star',
+      equippedScarf: 'frost_ice',
+      gipfelbuchSigned: true,
+      unlockedItems: {
+        lantern: true,
+        sled: true,
+        lebkuchenGift: true,
+        starFlame: true,
+      },
+      trailSignThawed: true,
+      finaleCompleted: true,
+      playtimeSeconds: 2480.5,
+      updatedAt: 1765400000000,
+    };
+
+    const migrated = migrateSave(realisticV2Fixture);
+    expect(migrated.version).toBe(3);
+    expect(migrated.currentZone).toBe('neunerkoepfle');
+    expect(migrated.litBeacons).toEqual(realisticV2Fixture.litBeacons);
+    expect(migrated.foundGnomes).toEqual(realisticV2Fixture.foundGnomes);
+    expect(migrated.helpedGnomes).toEqual(realisticV2Fixture.helpedGnomes);
+    expect(migrated.collectedWarmthIds).toEqual(realisticV2Fixture.collectedWarmthIds);
+    expect(migrated.completedMiniGames).toEqual(realisticV2Fixture.completedMiniGames);
+    expect(migrated.thawedIds).toEqual(realisticV2Fixture.thawedIds);
+    expect(migrated.lebkuchenFoundIds).toEqual(realisticV2Fixture.lebkuchenFoundIds);
+    expect(migrated.stamps).toEqual(realisticV2Fixture.stamps);
+    expect(migrated.scaredBaddies).toEqual(realisticV2Fixture.scaredBaddies);
+    expect(migrated.equippedHat).toBe('golden_star');
+    expect(migrated.equippedScarf).toBe('frost_ice');
+    expect(migrated.gipfelbuchSigned).toBe(true);
+    expect(migrated.unlockedItems).toEqual(realisticV2Fixture.unlockedItems);
+    expect(migrated.trailSignThawed).toBe(true);
+    expect(migrated.finaleCompleted).toBe(true);
+    expect(migrated.playtimeSeconds).toBe(2480.5);
+    expect(migrated.companions.activeId).toBeNull();
+    expect(migrated.companions.owned).toEqual([]);
+    expect(migrated.companions.unlockedAccessories).toEqual(['none']);
+
+    // Backup/Restore JSON validation
+    const storage = new MemoryStorage();
+    const sm = new SaveManager(storage);
+    const json = sm.exportJson(migrated);
+    const restored = parseBackupSaveJson(json);
+    expect(restored).not.toBeNull();
+    expect(restored!.litBeacons.length).toBe(5);
+    expect(restored!.equippedHat).toBe('golden_star');
+    expect(parseBackupSaveJson('not valid json')).toBeNull();
+    expect(parseBackupSaveJson('{"unrelated": true}')).toBeNull();
+  });
+
+  it('resolves deterministic Baby->Young element and Young->Grown care style including Aurora and tie-breaks', () => {
+    // Deterministic tie-break order: forest > frost > water > sky > cozy
+    expect(
+      resolveEvolutionElement({ forest: 0, frost: 0, water: 0, sky: 0, cozy: 0 }),
+    ).toBe('forest');
+    expect(
+      resolveEvolutionElement({ forest: 15, frost: 15, water: 0, sky: 0, cozy: 0 }),
+    ).toBe('forest');
+    expect(
+      resolveEvolutionElement({ forest: 5, frost: 20, water: 20, sky: 0, cozy: 0 }),
+    ).toBe('frost');
+    expect(
+      resolveEvolutionElement({ forest: 0, frost: 0, water: 18, sky: 18, cozy: 0 }),
+    ).toBe('water');
+    expect(
+      resolveEvolutionElement({ forest: 0, frost: 0, water: 0, sky: 22, cozy: 22 }),
+    ).toBe('sky');
+    expect(
+      resolveEvolutionElement({ forest: 2, frost: 2, water: 2, sky: 2, cozy: 30 }),
+    ).toBe('cozy');
+
+    // Rare Aurora when at least 4 of 5 elements are >= 10 and balanced
+    expect(
+      resolveEvolutionElement({ forest: 16, frost: 14, water: 15, sky: 13, cozy: 2 }),
+    ).toBe('aurora');
+    expect(
+      resolveEvolutionElement({ forest: 30, frost: 28, water: 26, sky: 25, cozy: 27 }),
+    ).toBe('aurora');
+
+    // Care style tie-break favors fluffy deterministically
+    expect(resolveCareStyle({ fluffy: 10, sleek: 10 })).toBe('fluffy');
+    expect(resolveCareStyle({ fluffy: 12, sleek: 8 })).toBe('fluffy');
+    expect(resolveCareStyle({ fluffy: 8, sleek: 14 })).toBe('sleek');
+  });
+
+  it('handles egg gift, playtime-only meters, throttled persistence, hatching, naming, and two-stage evolution', () => {
+    class CountingStorage extends MemoryStorage {
+      writes = 0;
+      override setItem(key: string, value: string): void {
+        this.writes++;
+        super.setItem(key, value);
+      }
+    }
+    const storage = new CountingStorage();
+    const sm = new SaveManager(storage);
+    const bus = new EventBus();
+    const qm = new QuestManager(sm, bus);
+
+    // Before first beacon, Opa Wastl does not offer an egg
+    expect(qm.companions.canReceiveEggFromOpa()).toBe(false);
+    qm.thawTrailSign(); // Lights zwergenwald beacon
+    expect(qm.companions.canReceiveEggFromOpa()).toBe(true);
+
+    const opaLines = buildGnomeDialogue('opa_wastl', qm.getState());
+    expect(opaLines.some((l) => l.onEnterAction === 'give_companion_egg')).toBe(true);
+
+    // Receive speckled egg (discrete persist)
+    const writesBeforeEgg = storage.writes;
+    const egg = qm.companions.giveEgg();
+    expect(egg).not.toBeNull();
+    expect(egg!.stage).toBe('egg');
+    expect(storage.writes).toBe(writesBeforeEgg + 1);
+
+    // Carrying egg for 60s in memory does NOT write to localStorage every tick!
+    const writesAfterEgg = storage.writes;
+    for (let i = 0; i < 60; i++) {
+      qm.companions.tickActivePlay(1, 'haldensee', { isMoving: true });
+    }
+    expect(storage.writes).toBe(writesAfterEgg);
+    qm.flushSave(); // Periodic 10s flush writes once
+    expect(storage.writes).toBe(writesAfterEgg + 1);
+
+    // Hatch egg via carry time
+    let hatchedEvent = false;
+    bus.on('companionHatched', () => {
+      hatchedEvent = true;
+    });
+    qm.companions.tickActivePlay(EGG_HATCH_SECONDS, 'haldensee', { nearWarmth: true });
+    expect(hatchedEvent).toBe(true);
+    expect(qm.companions.getActive()!.stage).toBe('baby');
+
+    // Naming enforces max 14 chars and falls back to preset on blank
+    expect(sanitizeCompanionName('   ')).toBe('Wuschel');
+    expect(sanitizeCompanionName('SuperLongNameExceeding14Chars')).toHaveLength(14);
+    qm.companions.renameActive('Schneeflocke');
+    expect(qm.companions.getActive()!.name).toBe('Schneeflocke');
+
+    // Playtime-only meter decay never fails/kills; low meters only make companion sleepy/slower
+    for (let i = 0; i < 3000; i++) {
+      qm.companions.tickActivePlay(1, 'haldensee', { isMoving: false });
+    }
+    const activeAfterLongPlay = qm.companions.getActive()!;
+    expect(activeAfterLongPlay.meters.hunger).toBe(0);
+    expect(getCompanionMood(activeAfterLongPlay).droopy).toBe(true);
+    expect(getCompanionMood(activeAfterLongPlay).followSpeedMultiplier).toBeLessThan(1);
+
+    // Feeding restores meters and adds growth/affinity
+    qm.companions.feed('bergkaese');
+    expect(activeAfterLongPlay.meters.hunger).toBeGreaterThan(20);
+
+    // Check evolution stages & leaning hints on a fresh companion
+    const qm2 = new QuestManager(new SaveManager(new MemoryStorage()), new EventBus());
+    qm2.thawTrailSign();
+    qm2.companions.giveEgg();
+    qm2.companions.hatchActiveEgg();
+    const baby = qm2.companions.getActive()!;
+    baby.affinities.frost = 35;
+    expect(getCompanionLeaning(baby).targetElement).toBe('frost');
+    expect(getCompanionLeaning(baby).hintText).toContain('frozen lake');
+
+    // Baby -> Young locks element to frost
+    qm2.companions.addGrowthPoints(GROWTH_BABY_TO_YOUNG);
+    expect(baby.stage).toBe('young');
+    expect(baby.element).toBe('frost');
+    expect(baby.formId).toBe('young_frost');
+
+    // Even if another affinity rises later, Young -> Grown keeps frost and decides Fluffy/Sleek
+    baby.affinities.forest = 99;
+    baby.carePoints.sleek = 40;
+    baby.carePoints.fluffy = 5;
+    expect(getCompanionLeaning(baby).targetStyle).toBe('sleek');
+
+    qm2.companions.addGrowthPoints(GROWTH_YOUNG_TO_GROWN - baby.growthPoints);
+    expect(baby.stage).toBe('grown');
+    expect(baby.element).toBe('frost');
+    expect(baby.careStyle).toBe('sleek');
+    expect(baby.formId).toBe('grown_frost_sleek');
+  });
+
+  it('builds procedural low-poly CompanionMesh rigs for all 20 forms cleanly in headless Node', () => {
+    expect(COMPANION_FORMS.length).toBe(20);
+    for (const form of COMPANION_FORMS) {
+      const rig = createCompanionRig(form);
+      expect(rig.formId).toBe(form.id);
+      rig.animate({
+        dt: 1 / 60,
+        time: 1.5,
+        speed: 2.0,
+        sitting: false,
+        napping: false,
+        droopy: false,
+        gliding: false,
+        sledding: false,
+        crackLevel: 1,
+        auraColor: 0x8be4ff,
+        reducedMotion: false,
+        onScreen: true,
+      });
+      rig.dispose();
+    }
+  });
+});
+
 

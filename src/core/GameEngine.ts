@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EventBus } from './EventBus';
 import { InputManager } from './InputManager';
-import { SaveManager } from './SaveManager';
+import { parseBackupSaveJson, SaveManager } from './SaveManager';
 import { SettingsManager } from './SettingsManager';
 import { FinaleDirector } from './FinaleDirector';
 import { PwaManager } from './PwaManager';
@@ -14,10 +14,12 @@ import { createGnomeRig, type GnomeRig } from '../assets/builders/GnomeMesh';
 import { PlayerController } from '../gameplay/PlayerController';
 import { QuestManager } from '../gameplay/QuestManager';
 import { SnowballSystem } from '../gameplay/SnowballSystem';
+import { CompanionController } from '../gameplay/CompanionController';
 import { AudioEngine } from '../audio/AudioEngine';
 import { GameUI } from '../ui/GameUI';
 import { exportHolidayPostcardPng, type PostcardFrame } from '../ui/PhotoMode';
 import { ZONES } from '../data/zones';
+import { getCompanionFood } from '../data/companions';
 import { buildGnomeDialogue } from '../data/dialogues';
 import { buildZwergenwaldZone } from '../world/zones/ZwergenwaldZone';
 import { buildHaldenseeZone } from '../world/zones/HaldenseeZone';
@@ -46,6 +48,7 @@ export class GameEngine {
   private readonly firefly = new GuidingFirefly();
   private readonly finale = new FinaleDirector();
   private readonly snowballs: SnowballSystem;
+  private readonly companionCtrl = new CompanionController();
   private readonly player = new PlayerController();
   private readonly playerRig: GnomeRig;
   private readonly ui: GameUI;
@@ -58,6 +61,7 @@ export class GameEngine {
   private lastTime = 0;
   private elapsed = 0;
   private accumulator = 0;
+  private autosaveAccum = 0;
   private rafId = 0;
   private bellMiniGameActive = false;
   private wasGrounded = true;
@@ -72,6 +76,8 @@ export class GameEngine {
   private photoPitch = 0.32;
   private photoDist = 7.5;
   private readonly tmpNormal = new THREE.Vector3();
+  private readonly tapRaycaster = new THREE.Raycaster();
+  private readonly tapNdc = new THREE.Vector2();
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.canvas = canvas;
@@ -89,7 +95,7 @@ export class GameEngine {
     this.scene = new THREE.Scene();
     this.atmosphere = new AtmosphereController(this.scene);
     this.cameraRig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
-    this.scene.add(this.particles.group, this.firefly.group);
+    this.scene.add(this.particles.group, this.firefly.group, this.companionCtrl.group);
     this.snowballs = new SnowballSystem(this.bus, this.particles);
     this.scene.add(this.snowballs.group);
 
@@ -178,6 +184,86 @@ export class GameEngine {
           }
         });
       },
+      onOpenCompanionCare: () => {
+        this.audio.unlock();
+        this.ui.openCompanionCare(this.quests.companions.getActive());
+      },
+      onCompanionFeed: (foodId) => {
+        this.audio.unlock();
+        if (this.quests.companions.feed(foodId)) {
+          const food = getCompanionFood(foodId);
+          this.ui.showToast(`${food.icon} Yum! ${food.flavorText}`, 2600);
+        }
+      },
+      onCompanionPet: () => {
+        this.audio.unlock();
+        this.quests.companions.pet();
+      },
+      onCompanionWarm: () => {
+        this.audio.unlock();
+        if (this.player.lanternUnlocked) {
+          this.player.lanternLit = true;
+          this.playerRig.setLanternVisible(true, true);
+        }
+        if (this.quests.companions.warmUp()) {
+          this.ui.showToast('🔥 Warm & toasty by the glowing lantern!', 2400);
+        }
+      },
+      onCompanionNap: () => {
+        this.audio.unlock();
+        if (this.quests.companions.nap()) {
+          this.ui.showToast('💤 Curled up for a cozy Alpine catnap…', 2600);
+        }
+      },
+      onCompanionRename: (name) => {
+        this.audio.unlock();
+        if (this.quests.companions.renameActive(name)) {
+          this.ui.showToast(`🐾 Say hello to ${this.quests.companions.getActive()?.name ?? name}!`, 3400);
+        }
+      },
+      onExportSaveJson: () => {
+        this.quests.flushSave(true);
+        return this.quests.exportSaveJson();
+      },
+      onRestoreSaveJson: (jsonText) => {
+        const parsed = parseBackupSaveJson(jsonText);
+        if (!parsed) return false;
+        this.activeInterior = null;
+        this.quests.restoreSave(parsed);
+        this.syncPlayerFromQuests();
+        this.loadZone(parsed.currentZone, true);
+        this.ui.showToast('📥 Save backup restored successfully!', 4000);
+        return true;
+      },
+      onDebugAction: (act) => {
+        this.audio.unlock();
+        const cm = this.quests.companions;
+        if (act.type === 'give_egg') {
+          if (!cm.giveEgg()) {
+            this.ui.showToast('Already at max 4 companions!', 2600);
+          } else if (this.activeZone) {
+            this.companionCtrl.syncRig(cm);
+            this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
+          }
+        } else if (act.type === 'hatch_now') {
+          if (!cm.hatchActiveEgg()) {
+            this.ui.showToast('No egg active to hatch.', 2200);
+          }
+        } else if (act.type === 'add_growth') {
+          cm.addGrowthPoints(act.amount);
+        } else if (act.type === 'set_element') {
+          cm.debugSetElementAffinity(act.element);
+        } else if (act.type === 'set_style') {
+          cm.debugSetCareStyle(act.style);
+        } else if (act.type === 'force_evolve') {
+          if (!cm.forceEvolveActive()) {
+            this.ui.showToast('Companion is already Grown (or no egg yet).', 2400);
+          }
+        } else if (act.type === 'set_meters') {
+          cm.debugSetMeters(act.level);
+        }
+        this.ui.updateCompanionHudButton(cm.getActive());
+      },
     });
 
     this.pwa = new PwaManager({
@@ -200,6 +286,14 @@ export class GameEngine {
     this.setupCanvasCameraDrag();
     this.handleResize();
     window.addEventListener('resize', () => this.handleResize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        this.quests.flushSave(true);
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      this.quests.flushSave(true);
+    });
     window.addEventListener('keydown', (e) => {
       if (e.code === 'KeyJ' && !this.photoModeActive && !this.finale.active) {
         this.ui.openScrapbook(this.quests.getState());
@@ -233,6 +327,7 @@ export class GameEngine {
       this.syncPlayerFromQuests();
       this.activeZone?.refreshState();
       this.ui.refreshScrapbookIfOpen(this.quests.getState());
+      this.ui.refreshCompanionModalsIfOpen(this.quests.companions.getActive());
       this.audio.setZoneAndProgress(
         this.activeZone?.id ?? 'zwergenwald',
         this.quests.getState().litBeacons.length,
@@ -264,25 +359,69 @@ export class GameEngine {
       this.audio.setMusicDucked(state.open);
       this.ui.updateBellUi(state);
     });
+    this.bus.on('companionEggReceived', () => {
+      this.companionCtrl.syncRig(this.quests.companions);
+      if (this.activeZone) {
+        this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
+      }
+      this.ui.updateCompanionHudButton(this.quests.companions.getActive());
+    });
+    this.bus.on('companionHatched', () => {
+      this.companionCtrl.syncRig(this.quests.companions);
+      this.ui.updateCompanionHudButton(this.quests.companions.getActive());
+      this.ui.openNamingModal();
+    });
+    this.bus.on('companionEvolved', ({ name, germanName, englishSubtitle }) => {
+      this.companionCtrl.syncRig(this.quests.companions);
+      this.companionCtrl.triggerCareVisual('sparkle', this.particles);
+      this.ui.updateCompanionHudButton(this.quests.companions.getActive());
+      this.ui.showEvolutionBanner(name, germanName, englishSubtitle);
+    });
+    this.bus.on('companionCareVisual', ({ kind }) => {
+      this.companionCtrl.triggerCareVisual(kind, this.particles);
+    });
+    this.bus.on('openCompanionCare', () => {
+      this.ui.openCompanionCare(this.quests.companions.getActive());
+    });
   }
 
   private setupCanvasCameraDrag(): void {
+    let pointerActive = false;
     let dragging = false;
+    let downX = 0;
+    let downY = 0;
+    let downTime = 0;
+    let maxMoved = 0;
     let lastX = 0;
     let lastY = 0;
+
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.photoModeActive || (e.button === 0 && e.clientY < window.innerHeight * 0.62)) {
-        dragging = true;
-        lastX = e.clientX;
-        lastY = e.clientY;
-      }
+      if (e.button !== 0) return;
+      pointerActive = true;
+      dragging = this.photoModeActive;
+      downX = e.clientX;
+      downY = e.clientY;
+      downTime = performance.now();
+      maxMoved = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
     });
+
     window.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
+      if (!pointerActive) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
+
+      const movedFromDown = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (movedFromDown > maxMoved) maxMoved = movedFromDown;
+
+      if (!dragging && movedFromDown >= 10 && (this.photoModeActive || downY < window.innerHeight * 0.62)) {
+        dragging = true;
+      }
+      if (!dragging) return;
+
       if (this.photoModeActive) {
         this.photoYaw -= dx * 0.007;
         this.photoPitch = THREE.MathUtils.clamp(this.photoPitch + dy * 0.005, 0.08, 1.15);
@@ -290,9 +429,42 @@ export class GameEngine {
         this.input.addCameraYawDrag(-dx * 0.0045);
       }
     });
-    window.addEventListener('pointerup', () => {
+
+    window.addEventListener('pointerup', (e) => {
+      if (!pointerActive) return;
+      const duration = performance.now() - downTime;
+      const wasShortTap = maxMoved < 10 && duration < 250 && !dragging;
+      pointerActive = false;
+      dragging = false;
+
+      // Secondary 3D tap-to-care: only on a clean short tap (<10px, <250ms), never triggers jump/throw/drag
+      if (
+        wasShortTap &&
+        !this.ui.isModalOpen &&
+        !this.photoModeActive &&
+        !this.finale.active &&
+        !this.bellMiniGameActive &&
+        !this.snowballs.isAiming &&
+        this.quests.companions.getActive()
+      ) {
+        const rect = this.canvas.getBoundingClientRect();
+        this.tapNdc.set(
+          ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+          -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
+        );
+        this.tapRaycaster.setFromCamera(this.tapNdc, this.cameraRig.camera);
+        if (this.companionCtrl.hitTestRay(this.tapRaycaster)) {
+          this.audio.unlock();
+          this.ui.openCompanionCare(this.quests.companions.getActive());
+        }
+      }
+    });
+
+    window.addEventListener('pointercancel', () => {
+      pointerActive = false;
       dragging = false;
     });
+
     this.canvas.addEventListener(
       'wheel',
       (e) => {
@@ -391,6 +563,9 @@ export class GameEngine {
       case 'trigger_finale':
         this.startGrandFinale();
         break;
+      case 'give_companion_egg':
+        this.quests.companions.giveEgg();
+        break;
       case 'request_open_map':
         if (this.activeInterior) {
           void this.exitInterior();
@@ -457,6 +632,8 @@ export class GameEngine {
       this.scene.add(this.activeZone.root);
       this.player.resetTo(0, 2.8, this.activeZone.terrain, Math.PI);
       this.playerRig.root.position.copy(this.player.position);
+      this.companionCtrl.syncRig(this.quests.companions);
+      this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
       this.cameraRig.yaw = 0;
       this.cameraRig.snapTo(this.player.position);
     });
@@ -482,6 +659,8 @@ export class GameEngine {
     this.player.setMaxStamina(this.quests.getMaxStaminaPips());
     this.playerRig.setLanternVisible(this.player.lanternUnlocked, this.player.lanternLit);
     this.playerRig.setCosmetics(s.equippedHat, s.equippedScarf);
+    this.companionCtrl.syncRig(this.quests.companions);
+    this.ui.updateCompanionHudButton(this.quests.companions.getActive());
   }
 
   private applySettings(settings: GameSettings): void {
@@ -554,6 +733,8 @@ export class GameEngine {
     this.player.resetTo(spawn[0], spawn[1], this.activeZone.terrain, Math.PI);
     this.wasGrounded = true;
     this.playerRig.root.position.copy(this.player.position);
+    this.companionCtrl.syncRig(this.quests.companions);
+    this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
     this.cameraRig.yaw = 0;
     this.cameraRig.snapTo(this.player.position);
 
@@ -638,6 +819,11 @@ export class GameEngine {
 
         if (!this.ui.isModalOpen) {
           this.quests.addPlaytime(fixedDt);
+          this.autosaveAccum += fixedDt;
+          if (this.autosaveAccum >= 10) {
+            this.autosaveAccum = 0;
+            this.quests.flushSave();
+          }
           if (fb.stepped) {
             this.audio.playSfx(
               fb.surface === 'ice' ? 'iceStep' : 'snowStep',
@@ -732,6 +918,33 @@ export class GameEngine {
           this.ui.isModalOpen || this.bellMiniGameActive,
         );
 
+        // Update active Waldfreund companion follow AI, meters, and frustum-culled animations
+        const nearFireNow =
+          this.activeZone.firePositions?.some(
+            (fp) => fp.distanceTo(this.player.position) < 7.5,
+          ) ?? false;
+        const gnomePositions = this.activeZone.interactables
+          .filter((item) => item.id.startsWith('gnome:'))
+          .map((item) => item.position);
+        this.companionCtrl.update(
+          fixedDt,
+          this.elapsed,
+          this.quests.companions,
+          this.player,
+          this.activeZone.terrain,
+          this.activeZone.id,
+          this.cameraRig.camera,
+          this.particles,
+          {
+            inInterior: Boolean(this.activeInterior),
+            inBakery: this.activeInterior?.id === 'klara_bakery',
+            nearFire: nearFireNow,
+            gnomePositions,
+            reducedMotion: settings.reducedMotion,
+            paused: this.ui.isModalOpen || this.bellMiniGameActive,
+          },
+        );
+
         // Sync Seppi's 3D rig + smooth terrain-slope sled tilt!
         this.playerRig.root.position.copy(this.player.position);
         this.playerRig.root.rotation.y = this.player.yaw;
@@ -792,6 +1005,7 @@ export class GameEngine {
         this.player.maxStamina,
         interiorTitle,
       );
+      this.ui.updateCompanionHudButton(this.quests.companions.getActive());
       this.ui.setAimIndicator(this.snowballs.isAiming);
       const baddieState = this.activeZone.baddie?.getHudState() ?? null;
       this.ui.setBaddieStatus(baddieState);

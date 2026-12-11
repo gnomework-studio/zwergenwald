@@ -292,6 +292,26 @@ export class AudioEngine {
       case 'hearthCrackle':
         this.playNoiseBurst(0.045, 2200 + Math.random() * 1200, 0.07);
         break;
+      case 'eggCrack':
+        this.playSfxTone(420, 0.14, 0.07, 'triangle', 0);
+        this.playSfxTone(660, 0.16, 0.14, 'sine', 0.06);
+        break;
+      case 'companionPurr':
+        this.playSfxTone(145, 0.14, 0.22, 'triangle', 0);
+        this.playSfxTone(165, 0.12, 0.26, 'sine', 0.14);
+        this.playSfxTone(587.33, 0.08, 0.16, 'sine', 0.2);
+        break;
+      case 'companionMunch':
+        this.playNoiseBurst(0.055, 1600, 0.14);
+        this.playSfxTone(523.25, 0.14, 0.12, 'triangle', 0.07);
+        this.playSfxTone(659.25, 0.16, 0.18, 'sine', 0.15);
+        break;
+      case 'companionEvolve':
+        [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5].forEach((hz, i) => {
+          this.playSfxTone(hz, 0.2, 0.55, 'triangle', i * 0.09);
+          this.playSfxTone(hz * 2, 0.07, 0.35, 'sine', i * 0.09 + 0.02);
+        });
+        break;
       case 'finaleChord':
         this.playStilleNachtFinale();
         break;

@@ -5,13 +5,39 @@ import { VALLEY_BEACON_ZONES } from './zones';
  * Generates contextual, cozy Tyrolean-flavored English dialogue for all 14 gnomes.
  */
 export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): DialogueLine[] {
+  const valleyLit = VALLEY_BEACON_ZONES.filter((z) => state.litBeacons.includes(z)).length;
+  const canGetFirstEgg = valleyLit >= 1 && state.companions.owned.length === 0;
+  const canGetNextEgg =
+    valleyLit >= 1 &&
+    state.companions.owned.length > 0 &&
+    state.companions.owned.length < 4 &&
+    state.companions.owned.every((c) => c.stage === 'grown');
+
+  if (gnomeId === 'opa_wastl' && (canGetFirstEgg || canGetNextEgg)) {
+    return [
+      {
+        id: 'start',
+        speaker: 'Opa Wastl',
+        text: canGetFirstEgg
+          ? 'Griaß di, Seppi! Look what I found tucked under the old spruce right after you lit your first beacon—a warm speckled egg!'
+          : 'Servus, Seppi! Your grown Waldfreund looks so proud—and would you believe I found another speckled egg nestled under the old spruce?',
+        nextId: 'give_egg',
+      },
+      {
+        id: 'give_egg',
+        speaker: 'Opa Wastl',
+        text: 'Carry it with you on your snowy adventures for a few minutes and keep it cozy by your lantern—tap the 🐾 paw button anytime to care for your new forest friend!',
+        onEnterAction: 'give_companion_egg',
+      },
+    ];
+  }
+
   if (state.finaleCompleted) {
     return buildPostFinaleDialogue(gnomeId);
   }
 
   switch (gnomeId) {
     case 'opa_wastl': {
-      const valleyLit = VALLEY_BEACON_ZONES.filter((z) => state.litBeacons.includes(z)).length;
       if (valleyLit >= 4) {
         return [
           {
@@ -47,18 +73,18 @@ export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): Dialogue
           },
         ];
       }
-      const left = 4 - state.litBeacons.length;
+      const left = Math.max(0, 4 - valleyLit);
       return [
         {
           id: 'start',
           speaker: 'Opa Wastl',
-          text: `Servus, Seppi! You've lit ${state.litBeacons.length} of 4 valley beacons and found ${state.foundGnomes.length} of 12 gnomes. Only ${left} beacon${left === 1 ? '' : 's'} left before Christmas Eve night!`,
+          text: `Servus, Seppi! You've lit ${valleyLit} of 4 valley beacons and found ${state.foundGnomes.length} of 14 gnomes. Only ${left} beacon${left === 1 ? '' : 's'} left before Christmas Eve night!`,
           nextId: 'tip',
         },
         {
           id: 'tip',
           speaker: 'Opa Wastl',
-          text: 'Tip: Collect golden Enchanted Pinecones and steaming Kinderpunsch mugs to boost your Warmth Stamina—it helps you climb tall snow cliffs and scarf-glide!',
+          text: 'Tip: Collect golden Enchanted Pinecones and steaming Kinderpunsch mugs to boost your Warmth Stamina—and tap the 🐾 paw button anytime to pet or feed your Waldfreund!',
         },
       ];
     }

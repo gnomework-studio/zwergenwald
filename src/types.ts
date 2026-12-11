@@ -12,6 +12,72 @@ export type HatStyle = 'classic' | 'krampus_horns' | 'edelweiss_baker' | 'golden
 
 export type ScarfStyle = 'gold' | 'frost_ice' | 'holly_red';
 
+export type CompanionStage = 'egg' | 'baby' | 'young' | 'grown';
+
+export type CompanionElement = 'forest' | 'frost' | 'water' | 'sky' | 'cozy' | 'aurora';
+
+export type CompanionZoneAffinity = 'forest' | 'frost' | 'water' | 'sky' | 'cozy';
+
+export type CompanionCareStyle = 'fluffy' | 'sleek';
+
+export type CompanionAccessoryId =
+  | 'none'
+  | 'tyrolean_hat'
+  | 'bell_collar'
+  | 'matching_scarf'
+  | 'edelweiss_crown';
+
+export type CompanionFoodId =
+  | 'lebkuchen'
+  | 'bergkaese'
+  | 'apple'
+  | 'kaspressknoedel'
+  | 'hot_cocoa'
+  | 'forest_berries';
+
+export interface CompanionMeters {
+  hunger: number; // 0..100
+  energy: number; // 0..100
+  fun: number; // 0..100
+  cozy: number; // 0..100
+}
+
+export interface CompanionAffinities {
+  forest: number;
+  frost: number;
+  water: number;
+  sky: number;
+  cozy: number;
+}
+
+export interface CompanionRecord {
+  id: string;
+  name: string;
+  stage: CompanionStage;
+  formId: string;
+  element: CompanionElement | null;
+  careStyle: CompanionCareStyle | null;
+  eggCarrySeconds: number;
+  growthPoints: number;
+  meters: CompanionMeters;
+  affinities: CompanionAffinities;
+  carePoints: {
+    fluffy: number;
+    sleek: number;
+  };
+  accessory: CompanionAccessoryId;
+  hatchedAtPlaytime: number;
+}
+
+export interface CompanionSaveState {
+  activeId: string | null;
+  owned: CompanionRecord[];
+  discoveredForms: string[];
+  unlockedAccessories: CompanionAccessoryId[];
+  miniGameCounts: Record<string, number>;
+  eggsReceived: number;
+}
+
 export interface GameSettings {
   quality: QualityLevel;
   masterVolume: number;
@@ -23,7 +89,7 @@ export interface GameSettings {
 }
 
 export interface SaveDataV1 {
-  version: 2;
+  version: 3;
   currentZone: ZoneId;
   litBeacons: ZoneId[];
   foundGnomes: string[];
@@ -47,6 +113,7 @@ export interface SaveDataV1 {
   finaleCompleted: boolean;
   playtimeSeconds: number;
   updatedAt: number;
+  companions: CompanionSaveState;
 }
 
 export interface ZoneMeta {

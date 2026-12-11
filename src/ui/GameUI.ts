@@ -1,7 +1,29 @@
-import type { DialogueLine, GameSettings, HatStyle, SaveDataV1, ScarfStyle, ZoneId } from '../types';
+import type {
+  CompanionCareStyle,
+  CompanionElement,
+  CompanionFoodId,
+  CompanionRecord,
+  DialogueLine,
+  GameSettings,
+  HatStyle,
+  SaveDataV1,
+  ScarfStyle,
+  ZoneId,
+} from '../types';
 import { VALLEY_BEACON_ZONES, ZONE_ORDER, ZONES } from '../data/zones';
 import { GNOMES } from '../data/gnomes';
 import { BADDIE_REGISTRY, HAT_CATALOG, SCARF_CATALOG, TRAIL_STAMPS } from '../data/wardrobe';
+import {
+  COMPANION_FOODS,
+  getCompanionForm,
+  PRESET_COMPANION_NAMES,
+} from '../data/companions';
+import {
+  EGG_HATCH_SECONDS,
+  getCompanionLeaning,
+  GROWTH_BABY_TO_YOUNG,
+  GROWTH_YOUNG_TO_GROWN,
+} from '../gameplay/CompanionManager';
 import { renderGnomePortraitSvg } from './GnomePortraits';
 import type { InputManager } from '../core/InputManager';
 import type { BaddieHudState } from '../gameplay/ZoneBaddie';
@@ -25,6 +47,24 @@ export interface UICallbacks {
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onResume: () => void;
   onInstallApp?: () => void;
+  onOpenCompanionCare?: () => void;
+  onCompanionFeed?: (foodId: CompanionFoodId) => void;
+  onCompanionPet?: () => void;
+  onCompanionWarm?: () => void;
+  onCompanionNap?: () => void;
+  onCompanionRename?: (name: string) => void;
+  onExportSaveJson?: () => string;
+  onRestoreSaveJson?: (jsonText: string) => boolean;
+  onDebugAction?: (
+    action:
+      | { type: 'give_egg' }
+      | { type: 'hatch_now' }
+      | { type: 'add_growth'; amount: number }
+      | { type: 'set_element'; element: CompanionElement }
+      | { type: 'set_style'; style: CompanionCareStyle }
+      | { type: 'force_evolve' }
+      | { type: 'set_meters'; level: number },
+  ) => void;
 }
 
 export class GameUI {
@@ -38,10 +78,13 @@ export class GameUI {
   private statsPill!: HTMLElement;
   private warmthBar!: HTMLElement;
   private compassBar!: HTMLElement;
+  private companionHudBtn!: HTMLButtonElement;
   private interactPrompt!: HTMLButtonElement;
   private interactChip!: HTMLElement;
   private interactLabel!: HTMLElement;
   private toastStack!: HTMLElement;
+  private evolutionBanner!: HTMLElement;
+  private evolutionBannerSub!: HTMLElement;
   private minigameBanner!: HTMLElement;
   private baddieBanner!: HTMLElement;
   private aimBanner!: HTMLElement;
@@ -51,12 +94,22 @@ export class GameUI {
   private installTitleBtn!: HTMLButtonElement;
   private installPauseBtn!: HTMLButtonElement;
   private pauseModal!: HTMLElement;
+  private backupDrawer!: HTMLElement;
+  private backupTextarea!: HTMLTextAreaElement;
+  private backupStatus!: HTMLElement;
   private trailModal!: HTMLElement;
   private trailGrid!: HTMLElement;
   private scrapbookModal!: HTMLElement;
   private scrapbookBody!: HTMLElement;
   private tabScrapbookBtn!: HTMLButtonElement;
   private tabWardrobeBtn!: HTMLButtonElement;
+  private companionModal!: HTMLElement;
+  private companionBody!: HTMLElement;
+  private namingModal!: HTMLElement;
+  private namingInput!: HTMLInputElement;
+  private namingPresets!: HTMLElement;
+  private parentDebugModal!: HTMLElement;
+  private parentDebugInfo!: HTMLElement;
   private photoOverlay!: HTMLElement;
   private photoFramePreview!: HTMLElement;
   private photoFrameCaption!: HTMLElement;
@@ -82,6 +135,9 @@ export class GameUI {
   private activeLineIndex = 0;
   private activeScrapbookTab: 'scrapbook' | 'wardrobe' = 'scrapbook';
   private lastScrapbookState: Readonly<SaveDataV1> | null = null;
+  private lastCompanionRecord: CompanionRecord | null = null;
+  private feedDrawerOpen = false;
+  private evolutionBannerTimer: number | null = null;
   private activePhotoFrame: PostcardFrame = 'tannheimer';
   private isTouchActive = false;
   public isModalOpen = true;
@@ -92,7 +148,20 @@ export class GameUI {
     this.cb = cb;
     this.renderShell();
     this.setupTouchControls();
+    this.setupVisualViewportSync();
     this.syncOverlayState();
+  }
+
+  private setupVisualViewportSync(): void {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const sync = () => {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      document.documentElement.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+    };
+    sync();
+    window.visualViewport.addEventListener('resize', sync);
+    window.visualViewport.addEventListener('scroll', sync);
   }
 
   private syncOverlayState(): void {
@@ -114,6 +183,7 @@ export class GameUI {
           </div>
         </div>
         <div class="hud-actions-top ui-interactive">
+          <button class="icon-btn companion-hud-btn" id="btn-companion" title="Waldfreund Care" style="display:none;">🐾</button>
           <button class="icon-btn" id="btn-photo" title="Holiday Postcard Photo Mode (P)">📷</button>
           <button class="icon-btn" id="btn-scrapbook" title="Wanderpass Scrapbook & Wardrobe (J)">📖</button>
           <button class="icon-btn" id="btn-map" title="Tannheimer Tal Trail Map (M)">🗺️</button>
@@ -123,6 +193,10 @@ export class GameUI {
 
       <div class="compass-bar" id="compass-bar" aria-label="Alpine Compass"></div>
       <div class="toast-stack" id="toast-stack"></div>
+      <div class="evolution-banner ui-interactive" id="evolution-banner" role="status">
+        <div class="evolution-banner-title">✨ Dein Waldfreund ist gewachsen! ✨</div>
+        <div class="evolution-banner-sub" id="evolution-banner-sub">Your Forest Friend has grown!</div>
+      </div>
       <div class="minigame-banner" id="minigame-banner"></div>
       <div class="baddie-banner" id="baddie-banner"></div>
       <div class="aim-banner" id="aim-banner">❄️ Aiming Snowball: Point mouse or A/D/W/S • Release [F] or Click to throw!</div>
@@ -240,6 +314,75 @@ export class GameUI {
         </div>
       </div>
 
+      <!-- Waldfreund Companion Care Overlay Panel -->
+      <div class="modal-backdrop ui-interactive" id="companion-modal">
+        <div class="wood-panel companion-modal">
+          <div class="scrapbook-header">
+            <h2>🐾 Waldfreund Care</h2>
+            <button class="bell-mini-btn" id="btn-close-companion" type="button">✕ Close</button>
+          </div>
+          <div class="companion-scroll" id="companion-body"></div>
+        </div>
+      </div>
+
+      <!-- Cozy Companion Naming Sheet (Android standalone keyboard safe) -->
+      <div class="modal-backdrop naming-backdrop ui-interactive" id="naming-modal">
+        <div class="wood-panel naming-card">
+          <div class="sign-banner" style="padding:10px 14px;margin-bottom:10px;">
+            <div class="sign-subtitle">A New Forest Friend Hatched!</div>
+            <h2 class="sign-title" style="font-size:1.45rem;">Name Your Tatzelwurm</h2>
+          </div>
+          <div class="naming-section-label">Tap a Tyrolean name (or type your own):</div>
+          <div class="naming-presets" id="naming-presets"></div>
+          <div class="naming-input-row">
+            <input
+              id="naming-input"
+              class="naming-input"
+              type="text"
+              maxlength="14"
+              autocomplete="off"
+              autocapitalize="words"
+              placeholder="Custom name (max 14)"
+              aria-label="Companion Name"
+            />
+            <button class="btn-cozy gold" id="btn-naming-save" type="button">Save Name ✓</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hidden Parent Debug Panel (2-sec hold on ⚙️ then 5 taps) -->
+      <div class="modal-backdrop ui-interactive" id="parent-debug-modal">
+        <div class="wood-panel title-card parent-debug-card">
+          <div class="scrapbook-header">
+            <h2>🛠️ Parent Debug Tools</h2>
+            <button class="bell-mini-btn" id="btn-close-debug" type="button">✕ Close</button>
+          </div>
+          <div class="debug-info" id="parent-debug-info"></div>
+          <div class="debug-grid">
+            <button class="bell-mini-btn" data-dbg="give_egg" type="button">🥚 Give Egg</button>
+            <button class="bell-mini-btn" data-dbg="hatch_now" type="button">🐣 Hatch Now</button>
+            <button class="bell-mini-btn" data-dbg="add_growth" type="button">⬆️ +50 Growth</button>
+            <button class="bell-mini-btn" data-dbg="force_evolve" type="button">✨ Force Evolve</button>
+            <button class="bell-mini-btn" data-dbg="refill_meters" type="button">💚 Refill Meters</button>
+            <button class="bell-mini-btn" data-dbg="drain_meters" type="button">😴 Sleepy (10%)</button>
+          </div>
+          <div class="debug-label">Set Element Affinity:</div>
+          <div class="debug-grid">
+            <button class="bell-mini-btn" data-dbg-el="forest" type="button">🌲 Forest</button>
+            <button class="bell-mini-btn" data-dbg-el="frost" type="button">❄️ Frost</button>
+            <button class="bell-mini-btn" data-dbg-el="water" type="button">💧 Water</button>
+            <button class="bell-mini-btn" data-dbg-el="sky" type="button">☁️ Sky</button>
+            <button class="bell-mini-btn" data-dbg-el="cozy" type="button">🍪 Cozy</button>
+            <button class="bell-mini-btn" data-dbg-el="aurora" type="button">🌌 Aurora</button>
+          </div>
+          <div class="debug-label">Set Care Style:</div>
+          <div class="debug-grid" style="grid-template-columns:repeat(2,1fr);">
+            <button class="bell-mini-btn" data-dbg-style="fluffy" type="button">🧸 Fluffy & Round</button>
+            <button class="bell-mini-btn" data-dbg-style="sleek" type="button">⚡ Sleek & Fast</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Pause & Settings Modal -->
       <div class="modal-backdrop ui-interactive" id="pause-modal">
         <div class="wood-panel title-card">
@@ -286,7 +429,24 @@ export class GameUI {
               </select>
             </label>
           </div>
-          <div class="title-buttons">
+          <div class="backup-row">
+            <button class="bell-mini-btn" id="btn-backup-save" type="button">📋 Backup Save</button>
+            <button class="bell-mini-btn" id="btn-restore-toggle" type="button">📥 Restore Save</button>
+          </div>
+          <div class="backup-drawer" id="backup-drawer" style="display:none;">
+            <textarea
+              id="backup-textarea"
+              class="backup-textarea"
+              rows="4"
+              placeholder="Paste your saved Zwergenwald JSON backup here…"
+            ></textarea>
+            <div class="backup-drawer-actions">
+              <span class="backup-status" id="backup-status"></span>
+              <button class="bell-mini-btn" id="btn-backup-copy" type="button">Copy</button>
+              <button class="bell-mini-btn" id="btn-restore-apply" type="button">Apply Restore</button>
+            </div>
+          </div>
+          <div class="title-buttons" style="margin-top:10px;">
             <button class="btn-cozy gold" id="btn-resume" type="button">Resume Adventure</button>
             <button class="btn-cozy secondary" id="btn-install-pause" type="button" style="display:none;">📲 Install Offline App</button>
             <button class="btn-cozy secondary" id="btn-restart" type="button">Start Fresh Save</button>
@@ -319,10 +479,13 @@ export class GameUI {
     this.statsPill = this.root.querySelector('#hud-stats')!;
     this.warmthBar = this.root.querySelector('#warmth-bar')!;
     this.compassBar = this.root.querySelector('#compass-bar')!;
+    this.companionHudBtn = this.root.querySelector('#btn-companion')!;
     this.interactPrompt = this.root.querySelector('#interact-prompt')!;
     this.interactChip = this.root.querySelector('#interact-chip')!;
     this.interactLabel = this.root.querySelector('#interact-label')!;
     this.toastStack = this.root.querySelector('#toast-stack')!;
+    this.evolutionBanner = this.root.querySelector('#evolution-banner')!;
+    this.evolutionBannerSub = this.root.querySelector('#evolution-banner-sub')!;
     this.minigameBanner = this.root.querySelector('#minigame-banner')!;
     this.baddieBanner = this.root.querySelector('#baddie-banner')!;
     this.aimBanner = this.root.querySelector('#aim-banner')!;
@@ -332,12 +495,22 @@ export class GameUI {
     this.installTitleBtn = this.root.querySelector('#btn-install-title')!;
     this.installPauseBtn = this.root.querySelector('#btn-install-pause')!;
     this.pauseModal = this.root.querySelector('#pause-modal')!;
+    this.backupDrawer = this.root.querySelector('#backup-drawer')!;
+    this.backupTextarea = this.root.querySelector('#backup-textarea')!;
+    this.backupStatus = this.root.querySelector('#backup-status')!;
     this.trailModal = this.root.querySelector('#trail-modal')!;
     this.trailGrid = this.root.querySelector('#trail-grid')!;
     this.scrapbookModal = this.root.querySelector('#scrapbook-modal')!;
     this.scrapbookBody = this.root.querySelector('#scrapbook-body')!;
     this.tabScrapbookBtn = this.root.querySelector('#tab-scrapbook')!;
     this.tabWardrobeBtn = this.root.querySelector('#tab-wardrobe')!;
+    this.companionModal = this.root.querySelector('#companion-modal')!;
+    this.companionBody = this.root.querySelector('#companion-body')!;
+    this.namingModal = this.root.querySelector('#naming-modal')!;
+    this.namingInput = this.root.querySelector('#naming-input')!;
+    this.namingPresets = this.root.querySelector('#naming-presets')!;
+    this.parentDebugModal = this.root.querySelector('#parent-debug-modal')!;
+    this.parentDebugInfo = this.root.querySelector('#parent-debug-info')!;
     this.photoOverlay = this.root.querySelector('#photo-overlay')!;
     this.photoFramePreview = this.root.querySelector('#photo-frame-preview')!;
     this.photoFrameCaption = this.root.querySelector('#photo-frame-caption')!;
@@ -378,6 +551,121 @@ export class GameUI {
     });
     this.installPauseBtn.addEventListener('click', () => {
       this.cb.onInstallApp?.();
+    });
+
+    this.companionHudBtn.addEventListener('click', () => {
+      this.cb.onOpenCompanionCare?.();
+    });
+
+    this.evolutionBanner.addEventListener('click', () => {
+      this.evolutionBanner.classList.remove('open');
+    });
+
+    this.root.querySelector('#btn-close-companion')!.addEventListener('click', () => {
+      this.closeCompanionCare();
+    });
+
+    // Naming sheet bindings (preset chips + custom input max 14)
+    this.root.querySelector('#btn-naming-save')!.addEventListener('click', () => {
+      const chosen = this.namingInput.value.trim() || PRESET_COMPANION_NAMES[0];
+      this.closeNamingModal();
+      this.cb.onCompanionRename?.(chosen);
+    });
+    this.namingInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        (this.root.querySelector('#btn-naming-save') as HTMLButtonElement).click();
+      }
+    });
+
+    // Backup / Restore Save bindings
+    this.backupTextarea.addEventListener('keydown', (e) => e.stopPropagation());
+    this.root.querySelector('#btn-backup-save')!.addEventListener('click', () => {
+      const json = this.cb.onExportSaveJson?.() ?? '';
+      this.backupDrawer.style.display = 'block';
+      this.backupTextarea.value = json;
+      this.backupTextarea.select();
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard
+          .writeText(json)
+          .then(() => {
+            this.backupStatus.textContent = 'Copied to clipboard!';
+            this.showToast('📋 Save backup copied to clipboard!', 3000);
+          })
+          .catch(() => {
+            this.backupStatus.textContent = 'Ready — copy text above.';
+          });
+      } else {
+        this.backupStatus.textContent = 'Ready — copy text above.';
+      }
+    });
+
+    this.root.querySelector('#btn-backup-copy')!.addEventListener('click', () => {
+      const json = this.backupTextarea.value || this.cb.onExportSaveJson?.() || '';
+      this.backupTextarea.value = json;
+      this.backupTextarea.select();
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(json).then(
+          () => {
+            this.backupStatus.textContent = 'Copied!';
+          },
+          () => {
+            this.backupStatus.textContent = 'Select & copy text.';
+          },
+        );
+      }
+    });
+
+    this.root.querySelector('#btn-restore-toggle')!.addEventListener('click', () => {
+      this.backupDrawer.style.display = 'block';
+      this.backupTextarea.value = '';
+      this.backupStatus.textContent = 'Paste JSON backup & tap Apply.';
+      this.backupTextarea.focus();
+    });
+
+    this.root.querySelector('#btn-restore-apply')!.addEventListener('click', () => {
+      const raw = this.backupTextarea.value.trim();
+      if (!raw) {
+        this.backupStatus.textContent = 'Paste a save JSON first.';
+        return;
+      }
+      const ok = this.cb.onRestoreSaveJson?.(raw) ?? false;
+      if (ok) {
+        this.backupStatus.textContent = 'Save restored!';
+        this.backupDrawer.style.display = 'none';
+        this.closePause();
+      } else {
+        this.backupStatus.textContent = 'Invalid save JSON — nothing changed.';
+      }
+    });
+
+    // Parent Debug Panel bindings
+    this.root.querySelector('#btn-close-debug')!.addEventListener('click', () => {
+      this.closeParentDebug();
+    });
+    this.parentDebugModal.querySelectorAll<HTMLButtonElement>('[data-dbg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cmd = btn.dataset.dbg;
+        if (cmd === 'give_egg') this.cb.onDebugAction?.({ type: 'give_egg' });
+        else if (cmd === 'hatch_now') this.cb.onDebugAction?.({ type: 'hatch_now' });
+        else if (cmd === 'add_growth') this.cb.onDebugAction?.({ type: 'add_growth', amount: 50 });
+        else if (cmd === 'force_evolve') this.cb.onDebugAction?.({ type: 'force_evolve' });
+        else if (cmd === 'refill_meters') this.cb.onDebugAction?.({ type: 'set_meters', level: 100 });
+        else if (cmd === 'drain_meters') this.cb.onDebugAction?.({ type: 'set_meters', level: 10 });
+      });
+    });
+    this.parentDebugModal.querySelectorAll<HTMLButtonElement>('[data-dbg-el]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const el = btn.dataset.dbgEl as CompanionElement;
+        this.cb.onDebugAction?.({ type: 'set_element', element: el });
+      });
+    });
+    this.parentDebugModal.querySelectorAll<HTMLButtonElement>('[data-dbg-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const style = btn.dataset.dbgStyle as CompanionCareStyle;
+        this.cb.onDebugAction?.({ type: 'set_style', style });
+      });
     });
 
     this.root.querySelector('#btn-photo')!.addEventListener('click', () => {
@@ -447,7 +735,51 @@ export class GameUI {
       this.cb.onDialogueAction('request_open_map');
     });
 
-    this.root.querySelector('#btn-pause')!.addEventListener('click', () => {
+    // Settings Gear button: normal tap toggles Pause; 2-second press-and-hold then 5 taps opens Parent Debug!
+    const pauseBtn = this.root.querySelector<HTMLButtonElement>('#btn-pause')!;
+    let holdTimer: number | null = null;
+    let holdTriggered = false;
+    let debugArmedUntil = 0;
+    let debugTapCount = 0;
+
+    const clearHold = () => {
+      if (holdTimer !== null) {
+        window.clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+    };
+
+    pauseBtn.addEventListener('pointerdown', () => {
+      holdTriggered = false;
+      clearHold();
+      holdTimer = window.setTimeout(() => {
+        holdTriggered = true;
+        debugArmedUntil = Date.now() + 6000;
+        debugTapCount = 0;
+        pauseBtn.classList.add('debug-armed');
+        window.setTimeout(() => pauseBtn.classList.remove('debug-armed'), 6000);
+        this.showToast('🛠️ Parent debug armed — tap ⚙️ 5 times', 2600);
+      }, 2000);
+    });
+    pauseBtn.addEventListener('pointerup', clearHold);
+    pauseBtn.addEventListener('pointercancel', clearHold);
+    pauseBtn.addEventListener('pointerleave', clearHold);
+
+    pauseBtn.addEventListener('click', () => {
+      if (holdTriggered) {
+        holdTriggered = false;
+        return;
+      }
+      if (Date.now() <= debugArmedUntil) {
+        debugTapCount++;
+        if (debugTapCount >= 5) {
+          debugArmedUntil = 0;
+          debugTapCount = 0;
+          pauseBtn.classList.remove('debug-armed');
+          this.openParentDebug(this.lastCompanionRecord);
+        }
+        return;
+      }
       this.togglePause();
     });
 
@@ -1092,6 +1424,8 @@ export class GameUI {
       this.dialogueOverlay.classList.remove('open');
       this.trailModal.classList.remove('open');
       this.scrapbookModal.classList.remove('open');
+      this.companionModal.classList.remove('open');
+      this.parentDebugModal.classList.remove('open');
       this.isModalOpen = true;
       this.pauseModal.classList.add('open');
       this.syncOverlayState();
@@ -1102,6 +1436,360 @@ export class GameUI {
     this.pauseModal.classList.remove('open');
     this.isModalOpen = false;
     this.syncOverlayState();
+  }
+
+  updateCompanionHudButton(active: CompanionRecord | null): void {
+    this.lastCompanionRecord = active;
+    if (!active) {
+      this.companionHudBtn.style.display = 'none';
+      return;
+    }
+    this.companionHudBtn.style.display = 'grid';
+    const icon = active.stage === 'egg' ? '🥚' : '🐾';
+    if (this.companionHudBtn.textContent !== icon) {
+      this.companionHudBtn.textContent = icon;
+    }
+    const needsLove =
+      active.stage !== 'egg' &&
+      Math.min(
+        active.meters.hunger,
+        active.meters.energy,
+        active.meters.fun,
+        active.meters.cozy,
+      ) < 35;
+    this.companionHudBtn.classList.toggle('needs-love', needsLove);
+  }
+
+  private isPetRubbing = false;
+
+  refreshCompanionModalsIfOpen(active: CompanionRecord | null): void {
+    this.updateCompanionHudButton(active);
+    if (active && this.companionModal.classList.contains('open') && !this.isPetRubbing) {
+      this.renderCompanionCareContent(active);
+    }
+    if (this.parentDebugModal.classList.contains('open')) {
+      this.renderParentDebugInfo(active);
+    }
+  }
+
+  openCompanionCare(active: CompanionRecord | null): void {
+    if (this.titleModal.classList.contains('open')) return;
+    if (!active) {
+      this.showToast('Light a beacon and talk to Opa Wastl to find your speckled egg!', 3800);
+      return;
+    }
+    this.lastCompanionRecord = active;
+    this.dialogueOverlay.classList.remove('open');
+    this.trailModal.classList.remove('open');
+    this.scrapbookModal.classList.remove('open');
+    this.pauseModal.classList.remove('open');
+    this.parentDebugModal.classList.remove('open');
+    this.isModalOpen = true;
+    this.companionModal.classList.add('open');
+    this.syncOverlayState();
+    this.renderCompanionCareContent(active);
+  }
+
+  closeCompanionCare(): void {
+    this.companionModal.classList.remove('open');
+    this.feedDrawerOpen = false;
+    this.isModalOpen = false;
+    this.syncOverlayState();
+  }
+
+  private renderCompanionCareContent(c: CompanionRecord): void {
+    const form = getCompanionForm(c.formId);
+    const leaning = getCompanionLeaning(c);
+    const auraHex = `#${leaning.auraColor.toString(16).padStart(6, '0')}`;
+
+    const stageLabel =
+      c.stage === 'egg'
+        ? '🥚 Speckled Egg'
+        : c.stage === 'baby'
+          ? '🐣 Baby'
+          : c.stage === 'young'
+            ? '🌿 Young'
+            : '⭐ Grown';
+
+    const progressPct =
+      c.stage === 'egg'
+        ? Math.min(100, Math.round((c.eggCarrySeconds / EGG_HATCH_SECONDS) * 100))
+        : c.stage === 'baby'
+          ? Math.min(100, Math.round((c.growthPoints / GROWTH_BABY_TO_YOUNG) * 100))
+          : c.stage === 'young'
+            ? Math.min(
+                100,
+                Math.round(
+                  ((c.growthPoints - GROWTH_BABY_TO_YOUNG) /
+                    (GROWTH_YOUNG_TO_GROWN - GROWTH_BABY_TO_YOUNG)) *
+                    100,
+                ),
+              )
+            : 100;
+
+    const progressLabel =
+      c.stage === 'egg'
+        ? `Hatch Progress • ${progressPct}%`
+        : c.stage === 'baby'
+          ? `Growing to Young • ${progressPct}%`
+          : c.stage === 'young'
+            ? `Growing to Grown • ${progressPct}%`
+            : `Fully Grown ${form.germanName}!`;
+
+    const meterRow = (icon: string, label: string, val: number, cls: string) => `
+      <div class="care-meter">
+        <div class="care-meter-head">
+          <span>${icon} ${label}</span>
+          <span>${Math.round(val)}%</span>
+        </div>
+        <div class="care-meter-track">
+          <div class="care-meter-fill ${cls}" style="width:${Math.max(4, Math.round(val))}%"></div>
+        </div>
+      </div>
+    `;
+
+    const foodsHtml = COMPANION_FOODS.map(
+      (f) => `
+        <button class="care-food-btn" data-food="${f.id}" type="button">
+          <span class="care-food-icon">${f.icon}</span>
+          <span class="care-food-name">${f.name}</span>
+        </button>
+      `,
+    ).join('');
+
+    this.companionBody.innerHTML = `
+      <div class="care-hero" style="border-color:${auraHex};">
+        <div class="care-hero-top">
+          <div>
+            <div class="care-name">${c.name}</div>
+            <div class="care-form-sub">${form.germanName} — ${form.englishSubtitle}</div>
+          </div>
+          <div class="care-hero-badges">
+            <span class="care-stage-pill">${stageLabel}</span>
+            ${
+              c.stage !== 'egg'
+                ? '<button class="bell-mini-btn" id="btn-care-rename" type="button">✏️ Name</button>'
+                : ''
+            }
+          </div>
+        </div>
+        <div class="care-leaning-hint" style="border-left-color:${auraHex};">✨ ${leaning.hintText}</div>
+        <div class="care-growth-wrap">
+          <div class="care-meter-head"><span>🌱 ${progressLabel}</span></div>
+          <div class="care-meter-track">
+            <div class="care-meter-fill growth" style="width:${Math.max(4, progressPct)}%;background:${auraHex};"></div>
+          </div>
+        </div>
+      </div>
+
+      ${
+        c.stage !== 'egg'
+          ? `
+        <div class="care-meters-grid">
+          ${meterRow('🍪', 'Hunger', c.meters.hunger, 'hunger')}
+          ${meterRow('⚡', 'Energy', c.meters.energy, 'energy')}
+          ${meterRow('🎾', 'Fun', c.meters.fun, 'fun')}
+          ${meterRow('🔥', 'Cozy', c.meters.cozy, 'cozy')}
+        </div>
+      `
+          : ''
+      }
+
+      <div class="care-pet-pad" id="care-pet-pad">
+        <span class="care-pet-label">✋ ${c.stage === 'egg' ? 'Rub or tap gently to warm the egg!' : `Rub with your finger to pet ${c.name}!`}</span>
+      </div>
+
+      <div class="care-actions-grid">
+        ${
+          c.stage !== 'egg'
+            ? `<button class="btn-cozy gold care-action-btn" id="btn-care-feed-toggle" type="button">🍪 Feed Treat ${this.feedDrawerOpen ? '▴' : '▾'}</button>`
+            : ''
+        }
+        <button class="btn-cozy secondary care-action-btn" id="btn-care-warm" type="button">🔥 Warm Up</button>
+        ${
+          c.stage !== 'egg'
+            ? '<button class="btn-cozy secondary care-action-btn" id="btn-care-nap" type="button">💤 Cozy Nap</button>'
+            : ''
+        }
+      </div>
+
+      ${
+        c.stage !== 'egg' && this.feedDrawerOpen
+          ? `<div class="care-food-grid">${foodsHtml}</div>`
+          : ''
+      }
+    `;
+
+    // Bind rename button
+    const renameBtn = this.companionBody.querySelector<HTMLButtonElement>('#btn-care-rename');
+    renameBtn?.addEventListener('click', () => {
+      this.openNamingModal(c.name);
+    });
+
+    // Bind interactive finger-rub pet pad
+    const petPad = this.companionBody.querySelector<HTMLElement>('#care-pet-pad');
+    if (petPad) {
+      let rubbing = false;
+      let lastX = 0;
+      let lastY = 0;
+      let rubAccum = 0;
+      let rubbedTrigger = false;
+
+      const spawnPadHeart = (clientX: number, clientY: number) => {
+        const rect = petPad.getBoundingClientRect();
+        const heart = document.createElement('span');
+        heart.className = 'pet-heart-pop';
+        heart.textContent = '💖';
+        heart.style.left = `${Math.max(12, Math.min(rect.width - 24, clientX - rect.left))}px`;
+        heart.style.top = `${Math.max(8, Math.min(rect.height - 20, clientY - rect.top))}px`;
+        petPad.appendChild(heart);
+        window.setTimeout(() => heart.remove(), 750);
+      };
+
+      petPad.addEventListener('pointerdown', (e) => {
+        rubbing = true;
+        this.isPetRubbing = true;
+        rubAccum = 0;
+        rubbedTrigger = false;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        petPad.classList.add('rubbing');
+        spawnPadHeart(e.clientX, e.clientY);
+      });
+      petPad.addEventListener('pointermove', (e) => {
+        if (!rubbing) return;
+        const d = Math.hypot(e.clientX - lastX, e.clientY - lastY);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        rubAccum += d;
+        if (rubAccum >= 58) {
+          rubAccum = 0;
+          rubbedTrigger = true;
+          spawnPadHeart(e.clientX, e.clientY);
+          this.cb.onCompanionPet?.();
+        }
+      });
+      const finishRub = () => {
+        if (!rubbing) return;
+        rubbing = false;
+        this.isPetRubbing = false;
+        petPad.classList.remove('rubbing');
+        if (!rubbedTrigger) {
+          this.cb.onCompanionPet?.();
+        } else if (this.lastCompanionRecord && this.companionModal.classList.contains('open')) {
+          this.renderCompanionCareContent(this.lastCompanionRecord);
+        }
+      };
+      petPad.addEventListener('pointerup', finishRub);
+      petPad.addEventListener('pointercancel', finishRub);
+      petPad.addEventListener('pointerleave', finishRub);
+    }
+
+    // Bind Feed toggle & food buttons
+    this.companionBody
+      .querySelector<HTMLButtonElement>('#btn-care-feed-toggle')
+      ?.addEventListener('click', () => {
+        this.feedDrawerOpen = !this.feedDrawerOpen;
+        this.renderCompanionCareContent(c);
+      });
+
+    this.companionBody.querySelectorAll<HTMLButtonElement>('[data-food]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const foodId = btn.dataset.food as CompanionFoodId;
+        this.cb.onCompanionFeed?.(foodId);
+      });
+    });
+
+    this.companionBody
+      .querySelector<HTMLButtonElement>('#btn-care-warm')
+      ?.addEventListener('click', () => {
+        this.cb.onCompanionWarm?.();
+      });
+
+    this.companionBody
+      .querySelector<HTMLButtonElement>('#btn-care-nap')
+      ?.addEventListener('click', () => {
+        this.cb.onCompanionNap?.();
+      });
+  }
+
+  openNamingModal(currentName?: string): void {
+    const defaultName =
+      currentName && currentName !== 'Speckled Egg' ? currentName : PRESET_COMPANION_NAMES[0];
+    this.namingInput.value = defaultName.slice(0, 14);
+    this.namingPresets.innerHTML = '';
+
+    for (const preset of PRESET_COMPANION_NAMES) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `naming-chip${preset === defaultName ? ' selected' : ''}`;
+      chip.textContent = preset;
+      chip.addEventListener('click', () => {
+        this.namingInput.value = preset;
+        this.namingPresets
+          .querySelectorAll('.naming-chip')
+          .forEach((el) => el.classList.remove('selected'));
+        chip.classList.add('selected');
+      });
+      this.namingPresets.appendChild(chip);
+    }
+
+    this.dialogueOverlay.classList.remove('open');
+    this.companionModal.classList.remove('open');
+    this.pauseModal.classList.remove('open');
+    this.parentDebugModal.classList.remove('open');
+    this.isModalOpen = true;
+    this.namingModal.classList.add('open');
+    this.syncOverlayState();
+  }
+
+  closeNamingModal(): void {
+    this.namingInput.blur();
+    this.namingModal.classList.remove('open');
+    this.isModalOpen = false;
+    this.syncOverlayState();
+  }
+
+  showEvolutionBanner(name: string, germanName: string, englishSubtitle: string): void {
+    this.evolutionBannerSub.textContent = `${name} grew into ${germanName} (${englishSubtitle})!`;
+    this.evolutionBanner.classList.add('open');
+    if (this.evolutionBannerTimer !== null) {
+      window.clearTimeout(this.evolutionBannerTimer);
+    }
+    this.evolutionBannerTimer = window.setTimeout(() => {
+      this.evolutionBanner.classList.remove('open');
+      this.evolutionBannerTimer = null;
+    }, 5500);
+  }
+
+  openParentDebug(active: CompanionRecord | null): void {
+    this.lastCompanionRecord = active;
+    this.pauseModal.classList.remove('open');
+    this.companionModal.classList.remove('open');
+    this.dialogueOverlay.classList.remove('open');
+    this.isModalOpen = true;
+    this.parentDebugModal.classList.add('open');
+    this.syncOverlayState();
+    this.renderParentDebugInfo(active);
+  }
+
+  closeParentDebug(): void {
+    this.parentDebugModal.classList.remove('open');
+    this.isModalOpen = false;
+    this.syncOverlayState();
+  }
+
+  private renderParentDebugInfo(c: CompanionRecord | null): void {
+    if (!c) {
+      this.parentDebugInfo.textContent = 'No companion yet — tap 🥚 Give Egg to start testing!';
+      return;
+    }
+    const form = getCompanionForm(c.formId);
+    const aff = c.affinities;
+    this.parentDebugInfo.innerHTML = `
+      <strong>${c.name}</strong> • Stage: <strong>${c.stage}</strong> (${form.germanName}) • Growth: <strong>${Math.round(c.growthPoints)}</strong><br/>
+      Affinities: 🌲${Math.round(aff.forest)} ❄️${Math.round(aff.frost)} 💧${Math.round(aff.water)} ☁️${Math.round(aff.sky)} 🍪${Math.round(aff.cozy)} • Style: 🧸${Math.round(c.carePoints.fluffy)} / ⚡${Math.round(c.carePoints.sleek)}
+    `;
   }
 
   async playTransition(title: string, subtitle: string, work: () => void): Promise<void> {

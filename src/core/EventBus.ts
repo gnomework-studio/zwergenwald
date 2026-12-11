@@ -30,6 +30,19 @@ export interface GameEvents {
   exitInterior: void;
   refillWarmth: void;
   triggerFinale: void;
+  companionEggReceived: { companionId: string };
+  companionHatched: { companionId: string };
+  companionEvolved: {
+    companionId: string;
+    name: string;
+    fromStage: string;
+    toStage: string;
+    formId: string;
+    germanName: string;
+    englishSubtitle: string;
+  };
+  companionCareVisual: { kind: 'hearts' | 'warm' | 'nap' | 'eat' | 'sparkle' };
+  openCompanionCare: void;
 }
 
 type Handler<T> = (payload: T) => void;
