@@ -24,6 +24,7 @@ export interface UICallbacks {
   onSavePostcard: (frame: PostcardFrame) => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
   onResume: () => void;
+  onInstallApp?: () => void;
 }
 
 export class GameUI {
@@ -38,6 +39,7 @@ export class GameUI {
   private warmthBar!: HTMLElement;
   private compassBar!: HTMLElement;
   private interactPrompt!: HTMLButtonElement;
+  private interactChip!: HTMLElement;
   private interactLabel!: HTMLElement;
   private toastStack!: HTMLElement;
   private minigameBanner!: HTMLElement;
@@ -46,6 +48,8 @@ export class GameUI {
 
   private titleModal!: HTMLElement;
   private continueBtn!: HTMLButtonElement;
+  private installTitleBtn!: HTMLButtonElement;
+  private installPauseBtn!: HTMLButtonElement;
   private pauseModal!: HTMLElement;
   private trailModal!: HTMLElement;
   private trailGrid!: HTMLElement;
@@ -79,6 +83,7 @@ export class GameUI {
   private activeScrapbookTab: 'scrapbook' | 'wardrobe' = 'scrapbook';
   private lastScrapbookState: Readonly<SaveDataV1> | null = null;
   private activePhotoFrame: PostcardFrame = 'tannheimer';
+  private isTouchActive = false;
   public isModalOpen = true;
 
   constructor(root: HTMLElement, input: InputManager, cb: UICallbacks) {
@@ -87,18 +92,26 @@ export class GameUI {
     this.cb = cb;
     this.renderShell();
     this.setupTouchControls();
+    this.syncOverlayState();
+  }
+
+  private syncOverlayState(): void {
+    const suppressTouch = this.isModalOpen || this.bellPanel.classList.contains('open');
+    this.root.classList.toggle('touch-suppressed', suppressTouch);
   }
 
   private renderShell(): void {
     this.root.innerHTML = `
       <div class="hud-top">
         <div class="hud-cluster">
-          <div class="hud-pill">
+          <div class="hud-pill hud-zone-pill">
             <span class="hud-zone-badge" id="hud-zone">Nesselwängler Zwergenwald</span>
             <span class="hud-act-label" id="hud-act">Act I — Crisp Alpine Afternoon</span>
           </div>
-          <div class="hud-pill" id="hud-stats">🏮 0/4 Beacons • 🎅 0/14 Gnomes • 🔖 0/5 Stamps</div>
-          <div class="warmth-bar" id="warmth-bar" aria-label="Warmth Stamina"></div>
+          <div class="hud-subrow">
+            <div class="hud-pill hud-stats-pill" id="hud-stats">🏮 0/4<span class="stat-label"> Beacons</span> • 🎅 0/14<span class="stat-label"> Gnomes</span> • 🔖 0/5<span class="stat-label"> Stamps</span></div>
+            <div class="warmth-bar" id="warmth-bar" aria-label="Warmth Stamina"></div>
+          </div>
         </div>
         <div class="hud-actions-top ui-interactive">
           <button class="icon-btn" id="btn-photo" title="Holiday Postcard Photo Mode (P)">📷</button>
@@ -115,7 +128,7 @@ export class GameUI {
       <div class="aim-banner" id="aim-banner">❄️ Aiming Snowball: Point mouse or A/D/W/S • Release [F] or Click to throw!</div>
 
       <button class="interact-prompt" id="interact-prompt" type="button">
-        <span class="key-chip">E</span>
+        <span class="key-chip" id="interact-chip">E</span>
         <span id="interact-label">Interact</span>
       </button>
 
@@ -195,6 +208,7 @@ export class GameUI {
           <div class="title-buttons">
             <button class="btn-cozy gold" id="btn-continue" type="button" style="display:none;">Continue Christmas Journey</button>
             <button class="btn-cozy" id="btn-new-game" type="button">Begin Christmas Eve Journey</button>
+            <button class="btn-cozy secondary" id="btn-install-title" type="button" style="display:none;">📲 Install Offline App</button>
           </div>
         </div>
       </div>
@@ -274,6 +288,7 @@ export class GameUI {
           </div>
           <div class="title-buttons">
             <button class="btn-cozy gold" id="btn-resume" type="button">Resume Adventure</button>
+            <button class="btn-cozy secondary" id="btn-install-pause" type="button" style="display:none;">📲 Install Offline App</button>
             <button class="btn-cozy secondary" id="btn-restart" type="button">Start Fresh Save</button>
           </div>
         </div>
@@ -305,6 +320,7 @@ export class GameUI {
     this.warmthBar = this.root.querySelector('#warmth-bar')!;
     this.compassBar = this.root.querySelector('#compass-bar')!;
     this.interactPrompt = this.root.querySelector('#interact-prompt')!;
+    this.interactChip = this.root.querySelector('#interact-chip')!;
     this.interactLabel = this.root.querySelector('#interact-label')!;
     this.toastStack = this.root.querySelector('#toast-stack')!;
     this.minigameBanner = this.root.querySelector('#minigame-banner')!;
@@ -313,6 +329,8 @@ export class GameUI {
 
     this.titleModal = this.root.querySelector('#title-modal')!;
     this.continueBtn = this.root.querySelector('#btn-continue')!;
+    this.installTitleBtn = this.root.querySelector('#btn-install-title')!;
+    this.installPauseBtn = this.root.querySelector('#btn-install-pause')!;
     this.pauseModal = this.root.querySelector('#pause-modal')!;
     this.trailModal = this.root.querySelector('#trail-modal')!;
     this.trailGrid = this.root.querySelector('#trail-grid')!;
@@ -344,13 +362,22 @@ export class GameUI {
     this.root.querySelector('#btn-new-game')!.addEventListener('click', () => {
       this.titleModal.classList.remove('open');
       this.isModalOpen = false;
+      this.syncOverlayState();
       this.cb.onStartNew();
     });
 
     this.continueBtn.addEventListener('click', () => {
       this.titleModal.classList.remove('open');
       this.isModalOpen = false;
+      this.syncOverlayState();
       this.cb.onContinue();
+    });
+
+    this.installTitleBtn.addEventListener('click', () => {
+      this.cb.onInstallApp?.();
+    });
+    this.installPauseBtn.addEventListener('click', () => {
+      this.cb.onInstallApp?.();
     });
 
     this.root.querySelector('#btn-photo')!.addEventListener('click', () => {
@@ -388,11 +415,13 @@ export class GameUI {
     this.root.querySelector('#btn-finale-close')!.addEventListener('click', () => {
       this.finaleModal.classList.remove('open');
       this.isModalOpen = false;
+      this.syncOverlayState();
     });
 
     this.root.querySelector('#btn-finale-photo')!.addEventListener('click', () => {
       this.finaleModal.classList.remove('open');
       this.isModalOpen = false;
+      this.syncOverlayState();
       this.cb.onTogglePhotoMode();
     });
 
@@ -560,6 +589,12 @@ export class GameUI {
     this.continueBtn.style.display = hasSave ? 'block' : 'none';
   }
 
+  setInstallAvailable(available: boolean): void {
+    const display = available ? 'block' : 'none';
+    this.installTitleBtn.style.display = display;
+    this.installPauseBtn.style.display = display;
+  }
+
   applySettings(settings: GameSettings): void {
     document.documentElement.style.setProperty('--ui-scale', String(settings.uiScale));
     (this.root.querySelector('#set-quality') as HTMLSelectElement).value = settings.quality;
@@ -573,7 +608,13 @@ export class GameUI {
     const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     const showTouch =
       settings.touchMode === 'on' || (settings.touchMode === 'auto' && isTouchDevice);
+    this.isTouchActive = showTouch;
     this.touchLayer.classList.toggle('enabled', showTouch);
+    this.root.classList.toggle('touch-active', showTouch);
+    this.interactChip.textContent = showTouch ? '👆' : 'E';
+    this.aimBanner.textContent = showTouch
+      ? '❄️ Move stick to aim • Release ❄️ to throw!'
+      : '❄️ Aiming Snowball: Point mouse or A/D/W/S • Release [F] or Click to throw!';
   }
 
   updateHUD(
@@ -588,8 +629,11 @@ export class GameUI {
     this.actLabel.textContent = actName;
     const valleyLit = VALLEY_BEACON_ZONES.filter((z) => state.litBeacons.includes(z)).length;
     const summitStar = state.litBeacons.includes('neunerkoepfle') ? '+★' : '';
-    const treeTag = state.finaleCompleted ? ' • ⭐ Tree Lit!' : '';
-    this.statsPill.textContent = `🏮 ${valleyLit}/4${summitStar} Beacons • 🎅 ${state.foundGnomes.length}/${GNOMES.length} Gnomes • 🔖 ${state.stamps.length}/${TRAIL_STAMPS.length} Stamps${treeTag}`;
+    const treeTag = state.finaleCompleted ? ' • ⭐<span class="stat-label"> Tree Lit!</span>' : '';
+    this.statsPill.innerHTML =
+      `🏮 ${valleyLit}/4${summitStar}<span class="stat-label"> Beacons</span>` +
+      ` • 🎅 ${state.foundGnomes.length}/${GNOMES.length}<span class="stat-label"> Gnomes</span>` +
+      ` • 🔖 ${state.stamps.length}/${TRAIL_STAMPS.length}<span class="stat-label"> Stamps</span>${treeTag}`;
 
     const pipCount = Math.max(3, Math.round(maxStamina));
     if (this.warmthBar.childElementCount !== pipCount) {
@@ -668,6 +712,7 @@ export class GameUI {
     this.setHudHidden(active);
     this.photoOverlay.classList.toggle('open', active);
     this.isModalOpen = active;
+    this.syncOverlayState();
   }
 
   showFinaleSummary(state: Readonly<SaveDataV1>): void {
@@ -682,6 +727,7 @@ export class GameUI {
     `;
     this.isModalOpen = true;
     this.finaleModal.classList.add('open');
+    this.syncOverlayState();
   }
 
   setInteractPrompt(label: string | null): void {
@@ -711,7 +757,9 @@ export class GameUI {
       const pips = Array.from({ length: status.hitsToScare }, (_, i) =>
         i < status.hits ? '❄️' : '○',
       ).join(' ');
-      this.baddieBanner.textContent = `👹 ${status.name} chasing! • Hits: ${pips} • Hold [F] to aim snowballs`;
+      this.baddieBanner.textContent = this.isTouchActive
+        ? `👹 ${status.name}! ${pips} • Hold ❄️ to aim`
+        : `👹 ${status.name} chasing! • Hits: ${pips} • Hold [F] to aim snowballs`;
       this.baddieBanner.classList.add('open');
     } else {
       this.baddieBanner.classList.remove('open');
@@ -720,6 +768,7 @@ export class GameUI {
 
   setBellPanelVisible(visible: boolean): void {
     this.bellPanel.classList.toggle('open', visible);
+    this.syncOverlayState();
   }
 
   updateBellUi(state: {
@@ -733,6 +782,7 @@ export class GameUI {
     hintText?: string | null;
   }): void {
     this.bellPanel.classList.toggle('open', state.open);
+    this.syncOverlayState();
     if (!state.open) return;
 
     const listening = state.phase === 'listening';
@@ -780,6 +830,7 @@ export class GameUI {
     this.dialoguePortrait.innerHTML = renderGnomePortraitSvg(gnomeId);
     this.isModalOpen = true;
     this.dialogueOverlay.classList.add('open');
+    this.syncOverlayState();
     this.renderCurrentDialogue();
   }
 
@@ -845,6 +896,7 @@ export class GameUI {
   closeDialogue(): void {
     this.dialogueOverlay.classList.remove('open');
     this.isModalOpen = false;
+    this.syncOverlayState();
     this.cb.onDialogueClosed();
   }
 
@@ -861,6 +913,7 @@ export class GameUI {
     this.pauseModal.classList.remove('open');
     this.isModalOpen = true;
     this.scrapbookModal.classList.add('open');
+    this.syncOverlayState();
     this.renderScrapbookContent();
   }
 
@@ -874,6 +927,7 @@ export class GameUI {
   closeScrapbook(): void {
     this.scrapbookModal.classList.remove('open');
     this.isModalOpen = false;
+    this.syncOverlayState();
   }
 
   private renderScrapbookContent(): void {
@@ -1021,11 +1075,13 @@ export class GameUI {
     }
     this.isModalOpen = true;
     this.trailModal.classList.add('open');
+    this.syncOverlayState();
   }
 
   closeTrailSign(): void {
     this.trailModal.classList.remove('open');
     this.isModalOpen = false;
+    this.syncOverlayState();
   }
 
   togglePause(): void {
@@ -1038,12 +1094,14 @@ export class GameUI {
       this.scrapbookModal.classList.remove('open');
       this.isModalOpen = true;
       this.pauseModal.classList.add('open');
+      this.syncOverlayState();
     }
   }
 
   closePause(): void {
     this.pauseModal.classList.remove('open');
     this.isModalOpen = false;
+    this.syncOverlayState();
   }
 
   async playTransition(title: string, subtitle: string, work: () => void): Promise<void> {

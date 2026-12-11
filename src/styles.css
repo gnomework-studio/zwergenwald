@@ -32,6 +32,7 @@ body,
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #141e3c;
   font-family: var(--font-body);
@@ -134,7 +135,18 @@ body,
 .hud-cluster {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.hud-subrow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: 100%;
 }
 
 .hud-pill {
@@ -150,18 +162,25 @@ body,
   font-size: 0.88em;
   font-weight: 600;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hud-zone-badge {
   font-family: var(--font-display);
   color: var(--script-gold);
   font-size: 0.96em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hud-act-label {
   color: #cfe8df;
   font-size: 0.78em;
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .warmth-bar {
@@ -173,6 +192,7 @@ body,
   background: rgba(19, 46, 42, 0.8);
   border: 2px solid rgba(255, 174, 66, 0.55);
   width: fit-content;
+  flex-shrink: 0;
 }
 
 .warmth-pip {
@@ -193,6 +213,7 @@ body,
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .icon-btn {
@@ -1060,3 +1081,438 @@ body,
 .hud-hidden .touch-layer {
   display: none !important;
 }
+
+/* Hide touch controls cleanly whenever a modal, dialogue, or Bell Chimes panel is open */
+.touch-suppressed .touch-layer {
+  display: none !important;
+}
+
+/* Never show desktop keyboard hint bar when touch controls are active */
+.touch-active .controls-hint {
+  display: none !important;
+}
+
+/* Scroll-safe modals on every viewport */
+.title-card,
+.trail-modal,
+.scrapbook-modal {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dialogue-card {
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+}
+
+.photo-toolbar {
+  max-width: calc(100vw - 24px);
+}
+
+/* Medium viewports (tablets / narrow desktop windows): keep compass & baddie clear of HUD */
+@media (max-width: 1120px) {
+  .hud-act-label {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .controls-hint {
+    display: none;
+  }
+
+  .compass-bar {
+    top: calc(max(10px, env(safe-area-inset-top)) + 98px);
+    width: min(260px, 66vw);
+    height: 26px;
+  }
+
+  .baddie-banner {
+    top: calc(max(10px, env(safe-area-inset-top)) + 96px);
+    white-space: normal;
+    text-align: center;
+    max-width: 92vw;
+  }
+
+  .toast-stack {
+    top: calc(max(10px, env(safe-area-inset-top)) + 132px);
+  }
+
+  .minigame-banner {
+    top: calc(max(10px, env(safe-area-inset-top)) + 132px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    max-width: 90vw;
+    text-align: center;
+  }
+}
+
+/* Mobile Portrait & Compact Touch Phones */
+@media (max-width: 720px) {
+  .hud-top {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+
+  .hud-cluster {
+    gap: 5px;
+  }
+
+  .hud-subrow {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .hud-pill {
+    padding: 4px 9px;
+    font-size: 0.76em;
+    gap: 5px;
+    border-width: 1.5px;
+  }
+
+  .hud-zone-badge {
+    font-size: 0.92em;
+  }
+
+  .stat-label {
+    display: none;
+  }
+
+  .warmth-bar {
+    padding: 4px 7px;
+    gap: 3px;
+    border-width: 1.5px;
+  }
+
+  .warmth-pip {
+    width: 10px;
+    height: 10px;
+  }
+
+  .hud-actions-top {
+    gap: 5px;
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 0.96em;
+    border-width: 1.5px;
+  }
+
+  /* Place compass / baddie alert cleanly below the compact top HUD (even when warmth wraps) */
+  .compass-bar {
+    top: calc(max(8px, env(safe-area-inset-top)) + 86px);
+    width: min(220px, 66vw);
+    height: 24px;
+    border-width: 1.5px;
+  }
+
+  .compass-tick {
+    font-size: 0.66em;
+  }
+
+  .compass-marker {
+    font-size: 0.78em;
+  }
+
+  .baddie-banner {
+    top: calc(max(8px, env(safe-area-inset-top)) + 84px);
+    padding: 5px 12px;
+    font-size: 0.76em;
+    max-width: 92vw;
+  }
+
+  .toast-stack {
+    top: calc(max(8px, env(safe-area-inset-top)) + 116px);
+    max-width: 92vw;
+  }
+
+  .toast-item {
+    padding: 7px 12px;
+    font-size: 0.82em;
+  }
+
+  .minigame-banner {
+    top: calc(max(8px, env(safe-area-inset-top)) + 116px);
+    padding: 6px 12px;
+    font-size: 0.8em;
+  }
+
+  /* Ergonomic non-overlapping touch controls (still >= 52px hit targets) */
+  .joystick-zone {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    width: 104px;
+    height: 104px;
+  }
+
+  .joystick-knob {
+    width: 42px;
+    height: 42px;
+    margin-left: -21px;
+    margin-top: -21px;
+  }
+
+  .touch-buttons {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    grid-template-columns: repeat(2, 52px);
+    gap: 8px;
+  }
+
+  .touch-btn {
+    width: 52px;
+    height: 52px;
+    font-size: 0.66em;
+    border-width: 2px;
+  }
+
+  /* Position interact & aim banners ABOVE the bottom touch clusters in portrait */
+  .touch-active .interact-prompt {
+    bottom: max(136px, calc(env(safe-area-inset-bottom) + 132px));
+    padding: 7px 14px;
+    font-size: 0.86em;
+    max-width: 88vw;
+  }
+
+  .touch-active .aim-banner {
+    bottom: max(136px, calc(env(safe-area-inset-bottom) + 132px));
+    padding: 6px 12px;
+    font-size: 0.76em;
+    white-space: normal;
+    text-align: center;
+    max-width: 88vw;
+  }
+
+  /* Bell Chimes sits cleanly at bottom (touch layer is suppressed while open) */
+  .bell-panel {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    padding: 12px 12px;
+    width: min(440px, 95vw);
+  }
+
+  .bell-row {
+    gap: 7px;
+  }
+
+  .bell-btn {
+    min-height: 54px;
+    font-size: 0.88em;
+  }
+
+  /* Compact dialogue & modals */
+  .dialogue-card {
+    padding: 16px 14px 12px;
+  }
+
+  .dialogue-portrait {
+    flex: 0 0 50px;
+    width: 50px;
+    height: 50px;
+  }
+
+  .dialogue-text {
+    font-size: 0.94em;
+  }
+
+  .title-card,
+  .trail-modal,
+  .scrapbook-modal {
+    padding: 16px 14px;
+  }
+
+  .trail-grid,
+  .scrapbook-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .photo-frame-preview {
+    inset: 8px;
+    border-width: 5px;
+  }
+
+  .photo-toolbar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+}
+
+/* Phone Landscape Mode (short height <= 500px, e.g. 844x390 Android landscape) */
+@media (max-height: 500px) {
+  .hud-top {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+
+  .hud-cluster {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .hud-subrow {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .hud-pill {
+    padding: 4px 8px;
+    font-size: 0.74em;
+    border-width: 1.5px;
+  }
+
+  .hud-act-label,
+  .stat-label {
+    display: none;
+  }
+
+  .warmth-bar {
+    padding: 4px 6px;
+    gap: 3px;
+    border-width: 1.5px;
+  }
+
+  .warmth-pip {
+    width: 10px;
+    height: 10px;
+  }
+
+  .hud-actions-top {
+    gap: 5px;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 0.9em;
+    border-width: 1.5px;
+  }
+
+  /* Single-row top HUD is ~34px tall, so compass/baddie sit cleanly at 44px */
+  .compass-bar {
+    top: calc(max(6px, env(safe-area-inset-top)) + 42px);
+    width: min(220px, 46vw);
+    height: 22px;
+    border-width: 1.5px;
+  }
+
+  .baddie-banner {
+    top: calc(max(6px, env(safe-area-inset-top)) + 40px);
+    padding: 4px 12px;
+    font-size: 0.76em;
+    white-space: nowrap;
+  }
+
+  .toast-stack {
+    top: calc(max(6px, env(safe-area-inset-top)) + 70px);
+  }
+
+  .toast-item {
+    padding: 5px 12px;
+    font-size: 0.78em;
+  }
+
+  .minigame-banner {
+    top: calc(max(6px, env(safe-area-inset-top)) + 70px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    padding: 5px 12px;
+    font-size: 0.78em;
+  }
+
+  .joystick-zone {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: 94px;
+    height: 94px;
+  }
+
+  .joystick-knob {
+    width: 38px;
+    height: 38px;
+    margin-left: -19px;
+    margin-top: -19px;
+  }
+
+  .touch-buttons {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    grid-template-columns: repeat(2, 48px);
+    gap: 7px;
+  }
+
+  .touch-btn {
+    width: 48px;
+    height: 48px;
+    font-size: 0.64em;
+    border-width: 2px;
+  }
+
+  /* In wide landscape (>=600px), center bottom between joystick & buttons is wide open */
+  .touch-active .interact-prompt {
+    bottom: max(14px, env(safe-area-inset-bottom));
+    padding: 6px 14px;
+    font-size: 0.84em;
+    max-width: calc(100vw - 260px);
+  }
+
+  .touch-active .aim-banner {
+    bottom: max(14px, env(safe-area-inset-bottom));
+    padding: 5px 12px;
+    font-size: 0.76em;
+    max-width: calc(100vw - 260px);
+    white-space: normal;
+    text-align: center;
+  }
+
+  .bell-panel {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    padding: 8px 12px;
+    gap: 5px;
+  }
+
+  .bell-btn {
+    min-height: 44px;
+    font-size: 0.86em;
+  }
+
+  .title-card {
+    padding: 14px 16px;
+  }
+
+  .sign-banner {
+    padding: 8px 14px;
+    margin-bottom: 8px;
+  }
+
+  .sign-title {
+    font-size: 1.45rem;
+  }
+
+  .title-desc {
+    margin: 6px 0 10px;
+    font-size: 0.84em;
+    line-height: 1.38;
+  }
+
+  .btn-cozy {
+    padding: 8px 14px;
+    font-size: 0.9em;
+  }
+}
+

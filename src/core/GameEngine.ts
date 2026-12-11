@@ -4,6 +4,7 @@ import { InputManager } from './InputManager';
 import { SaveManager } from './SaveManager';
 import { SettingsManager } from './SettingsManager';
 import { FinaleDirector } from './FinaleDirector';
+import { PwaManager } from './PwaManager';
 import { AtmosphereController } from '../rendering/AtmosphereController';
 import { CameraRig } from '../rendering/CameraRig';
 import { ParticleSystem, SnowTrailSystem } from '../rendering/SnowTrailSystem';
@@ -48,6 +49,7 @@ export class GameEngine {
   private readonly player = new PlayerController();
   private readonly playerRig: GnomeRig;
   private readonly ui: GameUI;
+  private readonly pwa: PwaManager;
 
   private activeZone: ZoneInstance | null = null;
   private activeInterior: { id: InteriorId; returnZone: ZoneId; returnPos: [number, number] } | null = null;
@@ -169,7 +171,28 @@ export class GameEngine {
       onResume: () => {
         this.audio.unlock();
       },
+      onInstallApp: () => {
+        void this.pwa.promptInstall().then((outcome) => {
+          if (outcome === 'accepted') {
+            this.ui.showToast('Installing Zwergenwald for offline play!', 3800);
+          }
+        });
+      },
     });
+
+    this.pwa = new PwaManager({
+      onInstallAvailabilityChange: (available) => {
+        this.ui.setInstallAvailable(available);
+      },
+      onOfflineReady: () => {
+        this.ui.showToast('📲 Offline play ready! You can play even without internet.', 4200);
+      },
+      onUpdateReady: () => {
+        this.ui.showToast('✨ New update ready! Reopen the app for the latest Zwergenwald.', 4800);
+      },
+    });
+    this.ui.setInstallAvailable(this.pwa.canInstall());
+    this.pwa.registerServiceWorker();
 
     this.ui.setHasSave(this.saveManager.hasSave());
     this.applySettings(this.settingsManager.get());
