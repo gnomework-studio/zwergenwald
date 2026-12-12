@@ -2079,6 +2079,82 @@ body,
   }
 }
 
+/* --- Phase 3: Waldfreunde Wanderpass Tab, Field Guide Silhouettes & Care Quick Links --- */
+.care-hero-ident {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.care-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.wf-group-label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85em;
+  color: #cbe7df;
+  margin-top: 4px;
+}
+
+.wf-card-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wf-portrait {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.32));
+}
+
+.wf-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-subtitle {
+  font-size: 0.8em;
+  font-weight: 700;
+  color: #f4da84;
+  margin-top: 1px;
+}
+
+.stamp-card.undiscovered {
+  background: rgba(10, 30, 27, 0.72);
+  border-color: rgba(140, 185, 175, 0.3);
+}
+
+.stamp-card.undiscovered .wf-subtitle {
+  color: #9ec0b8;
+}
+
+.stamp-card.wf-hint-card {
+  border-color: var(--script-gold);
+  background: rgba(48, 72, 42, 0.78);
+}
+
+@media (max-width: 720px) {
+  .scrapbook-tabs {
+    gap: 5px;
+  }
+
+  .tab-btn {
+    padding: 7px 6px;
+    font-size: 0.78em;
+    white-space: nowrap;
+  }
+}
+
+
 
 
 

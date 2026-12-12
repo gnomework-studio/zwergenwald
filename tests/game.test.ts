@@ -40,6 +40,10 @@ import { ParticleSystem } from '../src/rendering/SnowTrailSystem';
 import { FinaleDirector } from '../src/core/FinaleDirector';
 import { CameraRig } from '../src/rendering/CameraRig';
 import { GuidingFirefly } from '../src/rendering/GuidingFirefly';
+import { COMPANION_ACCESSORY_CATALOG } from '../src/data/wardrobe';
+import { CottageCompanions } from '../src/gameplay/CottageCompanions';
+import { renderCompanionFormSvg } from '../src/ui/CompanionPortraits';
+import type { CompanionAccessoryId, Interactable, ScarfStyle } from '../src/types';
 
 class MemoryStorage implements Storage {
   private map = new Map<string, string>();
@@ -687,6 +691,142 @@ describe('Waldfreund Phase 2: 4 Companion Mini-Games & Stamps', () => {
     expect(qm.getState().companions.miniGameCounts.hide_and_seek).toBe(1);
   });
 });
+
+describe('Waldfreund Phase 3: Accessories, Field Guide, Cottage Companions & Grown Meshes', () => {
+  it('unlocks and equips all 4 companion accessories and renders them live on all Grown forms', () => {
+    const bus = new EventBus();
+    const qm = new QuestManager(new SaveManager(new MemoryStorage()), bus);
+    qm.thawTrailSign();
+    qm.companions.giveEgg();
+
+    // Hatch unlocks tyrolean_hat
+    qm.companions.hatchActiveEgg();
+    const hatItem = COMPANION_ACCESSORY_CATALOG.find((a) => a.id === 'tyrolean_hat')!;
+    expect(hatItem.isUnlocked(qm.getState())).toBe(true);
+    expect(qm.companions.equipAccessory('tyrolean_hat')).toBe(true);
+    expect(qm.companions.getActive()!.accessory).toBe('tyrolean_hat');
+
+    // Mini-game unlocks bell_collar
+    qm.companions.completeMiniGame('fetch', 'stamp_wf_fetch', 'Snowball Fetch Paw Stamp');
+    const bellItem = COMPANION_ACCESSORY_CATALOG.find((a) => a.id === 'bell_collar')!;
+    expect(bellItem.isUnlocked(qm.getState())).toBe(true);
+
+    // Young unlocks matching_scarf; Grown unlocks edelweiss_crown
+    qm.companions.forceEvolveActive();
+    expect(qm.companions.getActive()!.stage).toBe('young');
+    const scarfItem = COMPANION_ACCESSORY_CATALOG.find((a) => a.id === 'matching_scarf')!;
+    expect(scarfItem.isUnlocked(qm.getState())).toBe(true);
+
+    qm.companions.forceEvolveActive();
+    expect(qm.companions.getActive()!.stage).toBe('grown');
+    const crownItem = COMPANION_ACCESSORY_CATALOG.find((a) => a.id === 'edelweiss_crown')!;
+    expect(crownItem.isUnlocked(qm.getState())).toBe(true);
+
+    // Build every Grown form and cycle all accessories + player scarf colors cleanly
+    const grownForms = COMPANION_FORMS.filter((f) => f.stage === 'grown');
+    expect(grownForms.length).toBe(12);
+    const accessories: CompanionAccessoryId[] = [
+      'none',
+      'tyrolean_hat',
+      'bell_collar',
+      'matching_scarf',
+      'edelweiss_crown',
+    ];
+    const scarves: ScarfStyle[] = ['gold', 'frost_ice', 'holly_red'];
+
+    for (const form of grownForms) {
+      const rig = createCompanionRig(form);
+      for (const acc of accessories) {
+        for (const sc of scarves) {
+          rig.setAccessory(acc, sc);
+        }
+        rig.animate({
+          dt: 1 / 60,
+          time: 2.2,
+          speed: 3.0,
+          sitting: false,
+          napping: false,
+          droopy: false,
+          gliding: form.element === 'sky',
+          sledding: false,
+          crackLevel: 0,
+          auraColor: 0xffe49e,
+          reducedMotion: false,
+          onScreen: true,
+        });
+      }
+      rig.dispose();
+    }
+  });
+
+  it('allows raising up to 4 companions via Opa Wastl, displays resting friends at the cottage, and swaps active follower', () => {
+    const bus = new EventBus();
+    const qm = new QuestManager(new SaveManager(new MemoryStorage()), bus);
+    qm.thawTrailSign();
+
+    // Raise 3 Grown companions + receive a 4th egg (max 4)
+    const elements = ['forest', 'frost', 'sky'] as const;
+    for (let i = 0; i < 3; i++) {
+      expect(qm.companions.canReceiveEggFromOpa()).toBe(true);
+      const opaLines = buildGnomeDialogue('opa_wastl', qm.getState());
+      expect(opaLines.some((l) => l.onEnterAction === 'give_companion_egg')).toBe(true);
+
+      qm.companions.giveEgg();
+      expect(qm.companions.canReceiveEggFromOpa()).toBe(false);
+      qm.companions.hatchActiveEgg();
+      qm.companions.renameActive(`Friend${i + 1}`);
+      qm.companions.debugSetElementAffinity(elements[i]);
+      qm.companions.forceEvolveActive(); // Young
+      qm.companions.forceEvolveActive(); // Grown
+    }
+
+    // 4th egg allowed, then capped at 4
+    expect(qm.companions.canReceiveEggFromOpa()).toBe(true);
+    const fourth = qm.companions.giveEgg();
+    expect(fourth).not.toBeNull();
+    qm.companions.hatchActiveEgg();
+    qm.companions.renameActive('Friend4');
+    qm.companions.forceEvolveActive();
+    qm.companions.forceEvolveActive();
+    expect(qm.getState().companions.owned.length).toBe(4);
+    expect(qm.companions.canReceiveEggFromOpa()).toBe(false);
+    expect(qm.companions.giveEgg()).toBeNull();
+
+    // CottageCompanions displays the 3 non-active friends and swaps when interacted
+    const terrain = new HeightmapTerrain(
+      120,
+      () => 0,
+      () => 'snow',
+    );
+    const interactables: Interactable[] = [];
+    const cottage = new CottageCompanions(terrain, qm, interactables);
+    expect(cottage.group.children.length).toBe(3);
+    expect(interactables.length).toBe(3);
+
+    cottage.update(0.1, 1.5, new THREE.Vector3(-7, 0, 1));
+    const firstRestingId = qm.companions.getCottageCompanions()[0].id;
+    const swapInteractable = interactables.find((it) => it.id === `cottage_companion:${firstRestingId}`)!;
+    expect(swapInteractable).toBeDefined();
+    swapInteractable.onInteract();
+
+    expect(qm.companions.getActive()!.id).toBe(firstRestingId);
+    cottage.refresh();
+    expect(cottage.group.children.length).toBe(3);
+    cottage.dispose();
+    expect(interactables.length).toBe(0);
+  });
+
+  it('renders offline SVG portraits and silhouettes for all 20 Waldfreund Field Guide forms', () => {
+    for (const form of COMPANION_FORMS) {
+      const discoveredSvg = renderCompanionFormSvg(form, true);
+      const silhouetteSvg = renderCompanionFormSvg(form, false);
+      expect(discoveredSvg).toContain('<svg');
+      expect(silhouetteSvg).toContain('<svg');
+      expect(silhouetteSvg).toContain('?');
+    }
+  });
+});
+
 
 
 

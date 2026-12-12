@@ -1,4 +1,5 @@
 import type {
+  CompanionAccessoryId,
   CompanionCareStyle,
   CompanionElement,
   CompanionFoodId,
@@ -14,6 +15,7 @@ import { VALLEY_BEACON_ZONES, ZONE_ORDER, ZONES } from '../data/zones';
 import { GNOMES } from '../data/gnomes';
 import {
   BADDIE_REGISTRY,
+  COMPANION_ACCESSORY_CATALOG,
   COMPANION_STAMPS,
   HAT_CATALOG,
   SCARF_CATALOG,
@@ -22,6 +24,7 @@ import {
 import type { CompanionMiniGameId } from '../gameplay/CompanionMiniGameRunner';
 import {
   COMPANION_FOODS,
+  COMPANION_FORMS,
   getCompanionForm,
   PRESET_COMPANION_NAMES,
 } from '../data/companions';
@@ -30,8 +33,10 @@ import {
   getCompanionLeaning,
   GROWTH_BABY_TO_YOUNG,
   GROWTH_YOUNG_TO_GROWN,
+  MAX_COMPANIONS,
 } from '../gameplay/CompanionManager';
 import { renderGnomePortraitSvg } from './GnomePortraits';
+import { renderCompanionFormSvg } from './CompanionPortraits';
 import type { InputManager } from '../core/InputManager';
 import type { BaddieHudState } from '../gameplay/ZoneBaddie';
 import type { CompassPoint } from '../rendering/GuidingFirefly';
@@ -48,7 +53,9 @@ export interface UICallbacks {
   onBellControl: (cmd: 'replay' | 'close') => void;
   onEquipHat: (hat: HatStyle) => void;
   onEquipScarf: (scarf: ScarfStyle) => void;
-  onOpenScrapbook: () => void;
+  onEquipCompanionAccessory?: (accessory: CompanionAccessoryId) => void;
+  onSwitchCompanion?: (companionId: string) => void;
+  onOpenScrapbook: (tab?: 'scrapbook' | 'wardrobe' | 'waldfreunde') => void;
   onTogglePhotoMode: () => void;
   onSavePostcard: (frame: PostcardFrame) => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
@@ -114,6 +121,7 @@ export class GameUI {
   private scrapbookBody!: HTMLElement;
   private tabScrapbookBtn!: HTMLButtonElement;
   private tabWardrobeBtn!: HTMLButtonElement;
+  private tabWaldfreundeBtn!: HTMLButtonElement;
   private companionModal!: HTMLElement;
   private companionBody!: HTMLElement;
   private namingModal!: HTMLElement;
@@ -144,7 +152,7 @@ export class GameUI {
 
   private activeLines: DialogueLine[] = [];
   private activeLineIndex = 0;
-  private activeScrapbookTab: 'scrapbook' | 'wardrobe' = 'scrapbook';
+  private activeScrapbookTab: 'scrapbook' | 'wardrobe' | 'waldfreunde' = 'scrapbook';
   private lastScrapbookState: Readonly<SaveDataV1> | null = null;
   private lastCompanionRecord: CompanionRecord | null = null;
   private feedDrawerOpen = false;
@@ -325,8 +333,9 @@ export class GameUI {
             <button class="bell-mini-btn" id="btn-close-scrapbook" type="button">✕ Close</button>
           </div>
           <div class="scrapbook-tabs">
-            <button class="tab-btn active" id="tab-scrapbook" type="button">🔖 Trail-Stamp Scrapbook</button>
-            <button class="tab-btn" id="tab-wardrobe" type="button">🎩 Gnome Wardrobe</button>
+            <button class="tab-btn active" id="tab-scrapbook" type="button">🔖 Scrapbook</button>
+            <button class="tab-btn" id="tab-wardrobe" type="button">🎩 Wardrobe</button>
+            <button class="tab-btn" id="tab-waldfreunde" type="button">🐾 Waldfreunde</button>
           </div>
           <div class="scrapbook-scroll" id="scrapbook-body"></div>
         </div>
@@ -528,6 +537,7 @@ export class GameUI {
     this.scrapbookBody = this.root.querySelector('#scrapbook-body')!;
     this.tabScrapbookBtn = this.root.querySelector('#tab-scrapbook')!;
     this.tabWardrobeBtn = this.root.querySelector('#tab-wardrobe')!;
+    this.tabWaldfreundeBtn = this.root.querySelector('#tab-waldfreunde')!;
     this.companionModal = this.root.querySelector('#companion-modal')!;
     this.companionBody = this.root.querySelector('#companion-body')!;
     this.namingModal = this.root.querySelector('#naming-modal')!;
@@ -752,6 +762,11 @@ export class GameUI {
 
     this.tabWardrobeBtn.addEventListener('click', () => {
       this.activeScrapbookTab = 'wardrobe';
+      this.renderScrapbookContent();
+    });
+
+    this.tabWaldfreundeBtn.addEventListener('click', () => {
+      this.activeScrapbookTab = 'waldfreunde';
       this.renderScrapbookContent();
     });
 
@@ -1270,9 +1285,12 @@ export class GameUI {
     this.cb.onDialogueClosed();
   }
 
-  openScrapbook(state: Readonly<SaveDataV1>, initialTab?: 'scrapbook' | 'wardrobe'): void {
+  openScrapbook(
+    state: Readonly<SaveDataV1>,
+    initialTab?: 'scrapbook' | 'wardrobe' | 'waldfreunde',
+  ): void {
     if (this.titleModal.classList.contains('open')) return;
-    if (this.scrapbookModal.classList.contains('open')) {
+    if (this.scrapbookModal.classList.contains('open') && !initialTab) {
       this.closeScrapbook();
       return;
     }
@@ -1281,6 +1299,7 @@ export class GameUI {
     this.dialogueOverlay.classList.remove('open');
     this.trailModal.classList.remove('open');
     this.pauseModal.classList.remove('open');
+    this.companionModal.classList.remove('open');
     this.isModalOpen = true;
     this.scrapbookModal.classList.add('open');
     this.syncOverlayState();
@@ -1306,6 +1325,7 @@ export class GameUI {
 
     this.tabScrapbookBtn.classList.toggle('active', this.activeScrapbookTab === 'scrapbook');
     this.tabWardrobeBtn.classList.toggle('active', this.activeScrapbookTab === 'wardrobe');
+    this.tabWaldfreundeBtn.classList.toggle('active', this.activeScrapbookTab === 'waldfreunde');
     this.scrapbookBody.innerHTML = '';
 
     if (this.activeScrapbookTab === 'scrapbook') {
@@ -1380,8 +1400,8 @@ export class GameUI {
       }
 
       this.scrapbookBody.append(stHead, stGrid, csHead, csGrid, bdHead, bdGrid, gnHead, gnGrid);
-    } else {
-      // Cozy Gnome Wardrobe!
+    } else if (this.activeScrapbookTab === 'wardrobe') {
+      // Cozy Gnome Wardrobe + Waldfreund Accessories!
       const hatTitle = document.createElement('div');
       hatTitle.className = 'scrapbook-section-title';
       hatTitle.textContent = '🎩 Seppi’s Hats (Live 3D Preview!)';
@@ -1432,7 +1452,168 @@ export class GameUI {
         scarfGrid.appendChild(card);
       }
 
-      this.scrapbookBody.append(hatTitle, hatGrid, scarfTitle, scarfGrid);
+      const activeComp =
+        s.companions.owned.find((c) => c.id === s.companions.activeId) ?? null;
+      const canDressComp = Boolean(activeComp && activeComp.stage !== 'egg');
+
+      const accTitle = document.createElement('div');
+      accTitle.className = 'scrapbook-section-title';
+      accTitle.textContent = activeComp
+        ? `🎀 ${activeComp.name}’s Waldfreund Accessories (Live 3D & Postcards!)`
+        : '🎀 Waldfreund Accessories (Hatch a Friend First!)';
+      const accGrid = document.createElement('div');
+      accGrid.className = 'scrapbook-grid';
+
+      for (const acc of COMPANION_ACCESSORY_CATALOG) {
+        const unlocked = acc.isUnlocked(s);
+        const equipped = Boolean(activeComp && activeComp.accessory === acc.id);
+        const card = document.createElement('div');
+        card.className = `stamp-card${equipped ? ' done' : ''}`;
+        card.innerHTML = `
+          <div class="stamp-card-title"><span>${acc.name}</span><span>${equipped ? '✨ Worn' : unlocked ? 'Unlocked' : '🔒'}</span></div>
+          <div class="stamp-card-sub">${unlocked ? acc.description : acc.unlockHint}</div>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `wardrobe-btn${equipped ? ' equipped' : ''}`;
+        btn.disabled = !unlocked || !canDressComp || equipped;
+        btn.textContent = equipped
+          ? 'Equipped ✓'
+          : !canDressComp
+            ? 'Hatch Friend First'
+            : unlocked
+              ? 'Put On'
+              : 'Locked';
+        btn.addEventListener('click', () => this.cb.onEquipCompanionAccessory?.(acc.id));
+        card.appendChild(btn);
+        accGrid.appendChild(card);
+      }
+
+      this.scrapbookBody.append(hatTitle, hatGrid, scarfTitle, scarfGrid, accTitle, accGrid);
+    } else {
+      // 🐾 Waldfreunde Tab: Raised Friends (Cottage Roster) + 20-Form Field Guide!
+      const owned = s.companions.owned;
+      const discoveredSet = new Set(s.companions.discoveredForms);
+      for (const c of owned) discoveredSet.add(c.formId);
+
+      const rosterHead = document.createElement('div');
+      rosterHead.className = 'scrapbook-section-title';
+      rosterHead.textContent = `🏡 Your Waldfreunde (${owned.length}/${MAX_COMPANIONS} • Others Rest at Opa Wastl’s Cottage)`;
+
+      const rosterWrap = document.createElement('div');
+      rosterWrap.className = 'scrapbook-grid';
+
+      if (owned.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'stamp-card';
+        empty.innerHTML = `
+          <div class="stamp-card-title"><span>No Forest Friends Yet</span><span>🥚</span></div>
+          <div class="stamp-card-sub">Light your first Christmas Beacon and visit Opa Wastl by the Great Valley Tree—he found a warm speckled egg under the old spruce!</div>
+        `;
+        rosterWrap.appendChild(empty);
+      } else {
+        for (const c of owned) {
+          const form = getCompanionForm(c.formId);
+          const isActive = c.id === s.companions.activeId;
+          const accDef = COMPANION_ACCESSORY_CATALOG.find((a) => a.id === c.accessory);
+          const accText =
+            c.accessory !== 'none' && accDef ? ` • 🎀 ${accDef.name}` : '';
+          const card = document.createElement('div');
+          card.className = `stamp-card wf-card${isActive ? ' done' : ''}`;
+          card.innerHTML = `
+            <div class="wf-card-row">
+              <div class="wf-portrait">${renderCompanionFormSvg(form, true, 56)}</div>
+              <div class="wf-card-info">
+                <div class="stamp-card-title">
+                  <span>${c.name}</span>
+                  <span>${isActive ? '✨ Walking' : '🏡 Cottage'}</span>
+                </div>
+                <div class="stamp-card-sub">${form.germanName} (${form.englishSubtitle})${accText}</div>
+              </div>
+            </div>
+          `;
+          if (!isActive) {
+            const swapBtn = document.createElement('button');
+            swapBtn.type = 'button';
+            swapBtn.className = 'wardrobe-btn';
+            swapBtn.textContent = `🐾 Walk With ${c.name}`;
+            swapBtn.addEventListener('click', () => this.cb.onSwitchCompanion?.(c.id));
+            card.appendChild(swapBtn);
+          }
+          rosterWrap.appendChild(card);
+        }
+
+        if (owned.length < MAX_COMPANIONS && owned.every((c) => c.stage === 'grown')) {
+          const nextEggCard = document.createElement('div');
+          nextEggCard.className = 'stamp-card wf-hint-card';
+          nextEggCard.innerHTML = `
+            <div class="stamp-card-title"><span>🥚 Another Egg Awaits!</span><span>✨</span></div>
+            <div class="stamp-card-sub">Visit Opa Wastl in Zwergenwald—he found another speckled egg so you can try a brand-new Waldfreund path!</div>
+          `;
+          rosterWrap.appendChild(nextEggCard);
+        }
+      }
+
+      const guideHead = document.createElement('div');
+      guideHead.className = 'scrapbook-section-title';
+      guideHead.textContent = `📖 Waldfreund Field Guide (${discoveredSet.size}/${COMPANION_FORMS.length} Forms Discovered)`;
+
+      this.scrapbookBody.append(rosterHead, rosterWrap, guideHead);
+
+      const groups: Array<{ label: string; forms: typeof COMPANION_FORMS[number][] }> = [
+        {
+          label: '🥚 Egg & Baby Stage',
+          forms: COMPANION_FORMS.filter((f) => f.stage === 'egg' || f.stage === 'baby'),
+        },
+        {
+          label: '🌿 Young Stage — 6 Alpine Elements',
+          forms: COMPANION_FORMS.filter((f) => f.stage === 'young'),
+        },
+        {
+          label: '⭐ Grown Stage — 12 Fluffy & Sleek Paths',
+          forms: COMPANION_FORMS.filter((f) => f.stage === 'grown'),
+        },
+      ];
+
+      for (const grp of groups) {
+        const sub = document.createElement('div');
+        sub.className = 'wf-group-label';
+        sub.textContent = grp.label;
+        const grid = document.createElement('div');
+        grid.className = 'scrapbook-grid';
+
+        for (const form of grp.forms) {
+          const discovered = discoveredSet.has(form.id);
+          const card = document.createElement('div');
+          card.className = `stamp-card wf-card${discovered ? ' done' : ' undiscovered'}`;
+          const styleTag =
+            form.careStyle === 'fluffy'
+              ? '🧸 Fluffy'
+              : form.careStyle === 'sleek'
+                ? '⚡ Sleek'
+                : form.stage === 'young'
+                  ? '🌿 Young'
+                  : form.stage === 'egg'
+                    ? '🥚 Egg'
+                    : '🐣 Baby';
+          card.innerHTML = `
+            <div class="wf-card-row">
+              <div class="wf-portrait">${renderCompanionFormSvg(form, discovered, 54)}</div>
+              <div class="wf-card-info">
+                <div class="stamp-card-title">
+                  <span>${discovered ? form.germanName : '???'}</span>
+                  <span>${discovered ? '✅' : styleTag}</span>
+                </div>
+                <div class="wf-subtitle">${discovered ? form.englishSubtitle : 'Undiscovered Waldfreund'}</div>
+                <div class="stamp-card-sub">${discovered ? form.description : `💡 Hint: ${form.unlockHint}`}</div>
+              </div>
+            </div>
+          `;
+          grid.appendChild(card);
+        }
+
+        this.scrapbookBody.append(sub, grid);
+      }
     }
   }
 
@@ -1617,9 +1798,12 @@ export class GameUI {
     this.companionBody.innerHTML = `
       <div class="care-hero" style="border-color:${auraHex};">
         <div class="care-hero-top">
-          <div>
-            <div class="care-name">${c.name}</div>
-            <div class="care-form-sub">${form.germanName} — ${form.englishSubtitle}</div>
+          <div class="care-hero-ident">
+            <div class="wf-portrait">${renderCompanionFormSvg(form, true, 50)}</div>
+            <div>
+              <div class="care-name">${c.name}</div>
+              <div class="care-form-sub">${form.germanName} — ${form.englishSubtitle}</div>
+            </div>
           </div>
           <div class="care-hero-badges">
             <span class="care-stage-pill">${stageLabel}</span>
@@ -1636,6 +1820,14 @@ export class GameUI {
           <div class="care-meter-track">
             <div class="care-meter-fill growth" style="width:${Math.max(4, progressPct)}%;background:${auraHex};"></div>
           </div>
+        </div>
+        <div class="care-quick-links">
+          ${
+            c.stage !== 'egg'
+              ? '<button class="bell-mini-btn" id="btn-care-dressup" type="button">🎀 Dress Up</button>'
+              : ''
+          }
+          <button class="bell-mini-btn" id="btn-care-guide" type="button">📖 Field Guide &amp; Friends</button>
         </div>
       </div>
 
@@ -1703,11 +1895,24 @@ export class GameUI {
       }
     `;
 
-    // Bind rename button
-    const renameBtn = this.companionBody.querySelector<HTMLButtonElement>('#btn-care-rename');
-    renameBtn?.addEventListener('click', () => {
-      this.openNamingModal(c.name);
-    });
+    // Bind rename, dress-up, and field-guide buttons
+    this.companionBody
+      .querySelector<HTMLButtonElement>('#btn-care-rename')
+      ?.addEventListener('click', () => {
+        this.openNamingModal(c.name);
+      });
+    this.companionBody
+      .querySelector<HTMLButtonElement>('#btn-care-dressup')
+      ?.addEventListener('click', () => {
+        this.closeCompanionCare();
+        this.cb.onOpenScrapbook('wardrobe');
+      });
+    this.companionBody
+      .querySelector<HTMLButtonElement>('#btn-care-guide')
+      ?.addEventListener('click', () => {
+        this.closeCompanionCare();
+        this.cb.onOpenScrapbook('waldfreunde');
+      });
 
     // Bind interactive finger-rub pet pad
     const petPad = this.companionBody.querySelector<HTMLElement>('#care-pet-pad');

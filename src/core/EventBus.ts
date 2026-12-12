@@ -28,7 +28,7 @@ export interface GameEvents {
   };
   baddieScared: { baddieId: string; name: string };
   screenShake: { intensity: number; duration: number };
-  openScrapbook: { tab?: 'scrapbook' | 'wardrobe' };
+  openScrapbook: { tab?: 'scrapbook' | 'wardrobe' | 'waldfreunde' };
   enterInterior: { id: 'opa_cottage' | 'klara_bakery'; returnZone: ZoneId; returnPos: [number, number] };
   exitInterior: void;
   refillWarmth: void;

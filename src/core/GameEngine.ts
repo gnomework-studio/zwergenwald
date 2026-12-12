@@ -179,9 +179,26 @@ export class GameEngine {
         this.audio.unlock();
         this.quests.equipScarf(scarf);
       },
-      onOpenScrapbook: () => {
+      onEquipCompanionAccessory: (acc) => {
         this.audio.unlock();
-        this.ui.openScrapbook(this.quests.getState());
+        this.quests.companions.equipAccessory(acc);
+      },
+      onSwitchCompanion: (companionId) => {
+        this.audio.unlock();
+        if (this.quests.companions.setActiveCompanion(companionId)) {
+          this.companionGames.stop();
+          this.companionCtrl.syncRig(
+            this.quests.companions,
+            this.quests.getState().equippedScarf,
+          );
+          if (this.activeZone) {
+            this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
+          }
+        }
+      },
+      onOpenScrapbook: (tab) => {
+        this.audio.unlock();
+        this.ui.openScrapbook(this.quests.getState(), tab);
       },
       onTogglePhotoMode: () => {
         this.togglePhotoMode();
@@ -271,7 +288,7 @@ export class GameEngine {
           if (!cm.giveEgg()) {
             this.ui.showToast('Already at max 4 companions!', 2600);
           } else if (this.activeZone) {
-            this.companionCtrl.syncRig(cm);
+            this.companionCtrl.syncRig(cm, this.quests.getState().equippedScarf);
             this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
           }
         } else if (act.type === 'hatch_now') {
@@ -352,7 +369,10 @@ export class GameEngine {
       this.atmosphere.setAct(act);
       this.ui.showToast(`Sky shifts to ${this.atmosphere.getActName()}`, 4000);
     });
-    this.bus.on('stateChanged', () => {
+    this.bus.on('stateChanged', ({ reason }) => {
+      if (reason === 'companion_swapped') {
+        this.companionGames.stop();
+      }
       this.syncPlayerFromQuests();
       this.activeZone?.refreshState();
       this.ui.refreshScrapbookIfOpen(this.quests.getState());
@@ -389,19 +409,19 @@ export class GameEngine {
       this.ui.updateBellUi(state);
     });
     this.bus.on('companionEggReceived', () => {
-      this.companionCtrl.syncRig(this.quests.companions);
+      this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
       if (this.activeZone) {
         this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
       }
       this.ui.updateCompanionHudButton(this.quests.companions.getActive());
     });
     this.bus.on('companionHatched', () => {
-      this.companionCtrl.syncRig(this.quests.companions);
+      this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
       this.ui.updateCompanionHudButton(this.quests.companions.getActive());
       this.ui.openNamingModal();
     });
     this.bus.on('companionEvolved', ({ name, germanName, englishSubtitle }) => {
-      this.companionCtrl.syncRig(this.quests.companions);
+      this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
       this.companionCtrl.triggerCareVisual('sparkle', this.particles);
       this.ui.updateCompanionHudButton(this.quests.companions.getActive());
       this.ui.showEvolutionBanner(name, germanName, englishSubtitle);
@@ -681,7 +701,7 @@ export class GameEngine {
       this.scene.add(this.activeZone.root);
       this.player.resetTo(0, 2.8, this.activeZone.terrain, Math.PI);
       this.playerRig.root.position.copy(this.player.position);
-      this.companionCtrl.syncRig(this.quests.companions);
+      this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
       this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
       this.cameraRig.yaw = 0;
       this.cameraRig.snapTo(this.player.position);
@@ -708,7 +728,7 @@ export class GameEngine {
     this.player.setMaxStamina(this.quests.getMaxStaminaPips());
     this.playerRig.setLanternVisible(this.player.lanternUnlocked, this.player.lanternLit);
     this.playerRig.setCosmetics(s.equippedHat, s.equippedScarf);
-    this.companionCtrl.syncRig(this.quests.companions);
+    this.companionCtrl.syncRig(this.quests.companions, s.equippedScarf);
     this.ui.updateCompanionHudButton(this.quests.companions.getActive());
   }
 
@@ -783,7 +803,7 @@ export class GameEngine {
     this.player.resetTo(spawn[0], spawn[1], this.activeZone.terrain, Math.PI);
     this.wasGrounded = true;
     this.playerRig.root.position.copy(this.player.position);
-    this.companionCtrl.syncRig(this.quests.companions);
+    this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
     this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
     this.cameraRig.yaw = 0;
     this.cameraRig.snapTo(this.player.position);
@@ -1007,6 +1027,7 @@ export class GameEngine {
             gnomePositions,
             reducedMotion: settings.reducedMotion,
             paused: this.ui.isModalOpen || this.bellMiniGameActive,
+            playerScarf: this.quests.getState().equippedScarf,
             overrideTarget: gameOverride.overrideTarget,
             overrideAuraColor: gameOverride.overrideAuraColor,
           },

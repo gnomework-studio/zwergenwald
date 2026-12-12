@@ -10,7 +10,7 @@ import {
 import type { HeightmapTerrain } from '../world/HeightmapTerrain';
 import type { PlayerController } from './PlayerController';
 import type { ParticleSystem } from '../rendering/SnowTrailSystem';
-import type { ZoneId } from '../types';
+import type { ScarfStyle, ZoneId } from '../types';
 
 /**
  * Controls the active Waldfreund companion in the 3D world:
@@ -36,7 +36,7 @@ export class CompanionController {
   private readonly hitSphere = new THREE.Sphere();
   private readonly tmpVec = new THREE.Vector3();
 
-  syncRig(manager: CompanionManager): void {
+  syncRig(manager: CompanionManager, playerScarf: ScarfStyle = 'gold'): void {
     const active = manager.getActive();
     if (!active) {
       if (this.rig) {
@@ -60,8 +60,12 @@ export class CompanionController {
       this.rig.triggerSquash(1.3);
     }
 
-    if (active.stage === 'egg' && this.rig) {
-      this.rig.setCrackLevel(getEggCrackLevel(active.eggCarrySeconds));
+    if (this.rig) {
+      if (active.stage === 'egg') {
+        this.rig.setCrackLevel(getEggCrackLevel(active.eggCarrySeconds));
+      } else {
+        this.rig.setAccessory(active.accessory, playerScarf);
+      }
     }
   }
 
@@ -132,6 +136,7 @@ export class CompanionController {
       gnomePositions: THREE.Vector3[];
       reducedMotion: boolean;
       paused: boolean;
+      playerScarf?: ScarfStyle;
       overrideTarget?: {
         x: number;
         z: number;
@@ -142,7 +147,8 @@ export class CompanionController {
       overrideAuraColor?: number | null;
     },
   ): void {
-    this.syncRig(manager);
+    const scarf = opts.playerScarf ?? 'gold';
+    this.syncRig(manager, scarf);
     const active = manager.getActive();
     if (!active || !this.rig) return;
 
@@ -159,7 +165,7 @@ export class CompanionController {
         isSleddingOrGliding: isSledding || isGliding,
       });
       // Re-sync in case egg hatched or companion evolved on this tick
-      this.syncRig(manager);
+      this.syncRig(manager, scarf);
     }
 
     const latest = manager.getActive();

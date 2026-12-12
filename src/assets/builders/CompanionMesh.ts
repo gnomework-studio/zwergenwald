@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { CompanionFormDef } from '../../data/companions';
+import type { CompanionAccessoryId, ScarfStyle } from '../../types';
+import { SCARF_HEX_MAP } from '../../data/wardrobe';
 import { createGlowHalo } from './CozyDetails';
 
 export interface CompanionAnimState {
@@ -23,6 +25,7 @@ export interface CompanionRig {
   triggerSquash: (scaleY: number) => void;
   showEmote: (kind: 'heart' | 'zzz' | 'none', duration?: number) => void;
   setCrackLevel: (level: 0 | 1 | 2) => void;
+  setAccessory: (accessory: CompanionAccessoryId, playerScarf: ScarfStyle) => void;
   animate: (state: CompanionAnimState) => void;
   dispose: () => void;
 }
@@ -299,6 +302,9 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
         eggMat.emissiveIntensity = level === 2 ? 0.42 : level === 1 ? 0.24 : 0.14;
         eggMat.needsUpdate = true;
       },
+      setAccessory() {
+        // Accessories appear once the speckled egg hatches
+      },
       animate(st) {
         if (!st.onScreen) return;
         squashY += (1 - squashY) * Math.min(1, st.dt * 10);
@@ -461,9 +467,49 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     }
   }
 
-  // --- DATA-DRIVEN ELEMENTAL FEATURES ---
+  // --- DATA-DRIVEN ELEMENTAL FEATURES + GROWN-FORM BESPOKE DETAILS ---
   let leftWing: THREE.Group | null = null;
   let rightWing: THREE.Group | null = null;
+  const auroraOrbiters: THREE.Mesh[] = [];
+  const isGrown = form.stage === 'grown';
+
+  // Care-style silhouette details for all 12 Grown forms (Fluffy plush puffs vs Sleek swift crests)
+  if (isGrown && form.careStyle === 'fluffy') {
+    // Cozy plush chest ruff puffs
+    for (const [rx, ry, rz, r] of [
+      [0, 0.37, 0.34, 0.14],
+      [-0.14, 0.39, 0.29, 0.115],
+      [0.14, 0.39, 0.29, 0.115],
+    ]) {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), bellyMat);
+      puff.position.set(rx, ry, rz);
+      bodyPivot.add(puff);
+    }
+    // Fluffy tail pom-pom
+    const pom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.145, 0), bellyMat);
+    pom.position.set(0, 0.17, -0.59 * form.tailLength);
+    tailPivot.add(pom);
+  } else if (isGrown && form.careStyle === 'sleek') {
+    // Aerodynamic cheek tufts + swept shoulder crests
+    for (const side of [-1, 1]) {
+      const cheekTuft = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 4), accentMat);
+      cheekTuft.rotation.z = side * Math.PI * 0.42;
+      cheekTuft.rotation.y = side * 0.35;
+      cheekTuft.position.set(side * 0.23, -0.02, 0.04);
+      headPivot.add(cheekTuft);
+
+      const shoulderCrest = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.22, 4), accentMat);
+      shoulderCrest.rotation.x = -Math.PI * 0.38;
+      shoulderCrest.rotation.z = side * 0.25;
+      shoulderCrest.position.set(side * 0.24, 0.46, 0.08);
+      bodyPivot.add(shoulderCrest);
+    }
+    // Streamlined gleaming tail diamond
+    const sleekTail = new THREE.Mesh(new THREE.OctahedronGeometry(0.135, 0), accentMat);
+    sleekTail.scale.set(0.7, 0.7, 1.8);
+    sleekTail.position.set(0, 0.15, -0.63 * form.tailLength);
+    tailPivot.add(sleekTail);
+  }
 
   if (form.feature === 'moss') {
     for (let i = 0; i < 3; i++) {
@@ -474,6 +520,23 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.18, 5), flatMat(0x28784d, 0.8));
     sprout.position.set(0, 0.68, 0.08);
     bodyPivot.add(sprout);
+
+    if (isGrown) {
+      // Snow-dusted 2-tier mini spruce bough + rosy winter holly berries
+      const pineTop = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 5), flatMat(0xf4fbff, 0.65));
+      pineTop.position.set(0, 0.78, 0.08);
+      bodyPivot.add(pineTop);
+      const berryMat = flatMat(0xd9383a, 0.42);
+      for (const [bx, by, bz] of [
+        [-0.08, 0.59, 0.05],
+        [0.08, 0.57, -0.08],
+        [-0.06, 0.53, -0.22],
+      ]) {
+        const berry = new THREE.Mesh(new THREE.SphereGeometry(0.036, 5, 5), berryMat);
+        berry.position.set(bx, by, bz);
+        bodyPivot.add(berry);
+      }
+    }
   } else if (form.feature === 'crystals') {
     for (let i = 0; i < 4; i++) {
       const spike = new THREE.Mesh(new THREE.OctahedronGeometry(0.1 - i * 0.012, 0), accentMat);
@@ -481,6 +544,21 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
       spike.position.set(0, 0.58 - i * 0.04, 0.14 - i * 0.17);
       spike.rotation.x = -0.25;
       bodyPivot.add(spike);
+    }
+    if (isGrown) {
+      // Glistening frost brow tiara + twin crystal tail shards
+      const browGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.072, 0), accentMat);
+      browGem.scale.set(0.65, 1.35, 0.65);
+      browGem.position.set(0, 0.21, 0.14);
+      browGem.rotation.x = 0.25;
+      headPivot.add(browGem);
+      for (const side of [-1, 1]) {
+        const tailShard = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), accentMat);
+        tailShard.scale.set(0.5, 1.4, 0.6);
+        tailShard.position.set(side * 0.12, 0.18, -0.45 * form.tailLength);
+        tailShard.rotation.z = side * 0.45;
+        tailPivot.add(tailShard);
+      }
     }
   } else if (form.feature === 'fins') {
     const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 4), accentMat);
@@ -494,17 +572,43 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     tailFan.rotation.x = -Math.PI * 0.5;
     tailFan.position.set(0, 0.14, -0.58 * form.tailLength);
     tailPivot.add(tailFan);
+
+    if (isGrown) {
+      // Graceful aquatic cheek fins + twin pearlescent ribbon tail fins
+      for (const side of [-1, 1]) {
+        const cheekFin = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.19, 4), accentMat);
+        cheekFin.scale.set(0.4, 1, 1.2);
+        cheekFin.rotation.z = side * Math.PI * 0.48;
+        cheekFin.position.set(side * 0.24, 0.02, 0.02);
+        headPivot.add(cheekFin);
+
+        const ribbon = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 4), bellyMat);
+        ribbon.scale.set(0.35, 1, 0.8);
+        ribbon.rotation.x = -Math.PI * 0.48;
+        ribbon.rotation.z = side * 0.38;
+        ribbon.position.set(side * 0.14, 0.16, -0.62 * form.tailLength);
+        tailPivot.add(ribbon);
+      }
+    }
   } else if (form.feature === 'wings') {
-    const wingGeo = new THREE.BoxGeometry(0.38, 0.05, 0.24);
+    const wingW = isGrown ? 0.48 : 0.38;
+    const wingGeo = new THREE.BoxGeometry(wingW, 0.05, isGrown ? 0.28 : 0.24);
     for (const side of [-1, 1]) {
       const wp = new THREE.Group();
       wp.position.set(side * 0.26 * form.chubbiness, 0.48, 0.04);
       const blade = new THREE.Mesh(wingGeo, bellyMat);
-      blade.position.set(side * 0.18, 0, -0.02);
-      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 4), accentMat);
+      blade.position.set(side * (wingW * 0.48), 0, -0.02);
+      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.085, isGrown ? 0.28 : 0.22, 4), accentMat);
       feather.rotation.z = -side * Math.PI * 0.5;
-      feather.position.set(side * 0.36, 0, -0.05);
+      feather.position.set(side * (wingW * 0.96), 0, -0.05);
       wp.add(blade, feather);
+      if (isGrown) {
+        // Secondary feathered tier for Grown Sky forms
+        const subBlade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.18), accentMat);
+        subBlade.position.set(side * 0.2, -0.03, -0.14);
+        subBlade.rotation.y = side * 0.18;
+        wp.add(subBlade);
+      }
       bodyPivot.add(wp);
       if (side === -1) leftWing = wp;
       else rightWing = wp;
@@ -516,13 +620,170 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
       btn.position.set(0, 0.57 - idx * 0.03, 0.12 - idx * 0.18);
       bodyPivot.add(btn);
     });
+    if (isGrown) {
+      // Whipped-cream icing ruffle + golden gingerbread star crest
+      const icingRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 5, 10), flatMat(0xfffaf0, 0.55));
+      icingRing.rotation.x = Math.PI * 0.42;
+      icingRing.position.set(0, 0.42, 0.24);
+      bodyPivot.add(icingRing);
+
+      const starCrest = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.088, 0),
+        flatMat(0xf4c842, 0.35, 0xd99616, 0.45),
+      );
+      starCrest.position.set(0, 0.68, 0.1);
+      bodyPivot.add(starCrest);
+    }
   } else if (form.feature === 'aurora') {
     for (let i = 0; i < 3; i++) {
       const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.095 - i * 0.012, 0), accentMat);
       star.position.set(0, 0.6 - i * 0.03, 0.1 - i * 0.2);
       bodyPivot.add(star);
     }
+    if (isGrown) {
+      // Luminous Alpine Aurora crown ring + 3 orbiting mini starlight motes
+      const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 5, 12), accentMat);
+      haloRing.rotation.x = Math.PI / 2;
+      haloRing.position.set(0, 0.78, -0.02);
+      bodyPivot.add(haloRing);
+      for (let i = 0; i < 3; i++) {
+        const mote = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), accentMat);
+        mote.position.set(0, 0.75, 0);
+        bodyPivot.add(mote);
+        auroraOrbiters.push(mote);
+      }
+    }
   }
+
+  // --- LIVE 3D COMPANION ACCESSORIES (Tyrolean Hat, Bell Collar, Matching Scarf, Edelweiss Crown) ---
+  const headAccessoryMount = new THREE.Group();
+  headAccessoryMount.position.set(0, 0.21, 0.02);
+  headPivot.add(headAccessoryMount);
+
+  const neckAccessoryMount = new THREE.Group();
+  neckAccessoryMount.position.set(0, 0.41, 0.25);
+  bodyPivot.add(neckAccessoryMount);
+
+  let currentAccessory: CompanionAccessoryId = 'none';
+  let currentPlayerScarf: ScarfStyle = 'gold';
+  let animatedAccessoryPart: THREE.Object3D | null = null;
+  let matchingScarfMat: THREE.MeshStandardMaterial | null = null;
+
+  const clearMount = (mount: THREE.Group) => {
+    while (mount.children.length > 0) {
+      const child = mount.children[0];
+      mount.remove(child);
+      child.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        if (m.material) {
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          mats.forEach((mm) => mm.dispose());
+        }
+      });
+    }
+  };
+
+  const applyAccessory = (accessory: CompanionAccessoryId, playerScarf: ScarfStyle) => {
+    if (accessory === currentAccessory && playerScarf === currentPlayerScarf) return;
+
+    // Fast path: only scarf color changed while wearing matching_scarf
+    if (
+      accessory === 'matching_scarf' &&
+      currentAccessory === 'matching_scarf' &&
+      matchingScarfMat
+    ) {
+      currentPlayerScarf = playerScarf;
+      const hex = SCARF_HEX_MAP[playerScarf] ?? 0xf2c94c;
+      matchingScarfMat.color.setHex(hex);
+      matchingScarfMat.emissive.setHex(playerScarf === 'frost_ice' ? 0x3596c4 : 0x000000);
+      matchingScarfMat.emissiveIntensity = playerScarf === 'frost_ice' ? 0.35 : 0;
+      return;
+    }
+
+    clearMount(headAccessoryMount);
+    clearMount(neckAccessoryMount);
+    animatedAccessoryPart = null;
+    matchingScarfMat = null;
+    currentAccessory = accessory;
+    currentPlayerScarf = playerScarf;
+
+    if (accessory === 'tyrolean_hat') {
+      const hatGroup = new THREE.Group();
+      const feltMat = flatMat(0x216b4c, 0.8);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.035, 8), feltMat);
+      brim.castShadow = true;
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.155, 0.23, 7), feltMat);
+      crown.position.set(0, 0.12, -0.01);
+      crown.rotation.x = -0.1;
+      crown.castShadow = true;
+      const cord = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 5, 10), flatMat(0xd9383a, 0.6));
+      cord.rotation.x = Math.PI / 2;
+      cord.position.set(0, 0.035, -0.005);
+      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.16, 4), flatMat(0xfff9ea, 0.55));
+      feather.position.set(0.14, 0.12, 0.01);
+      feather.rotation.z = -0.45;
+      hatGroup.add(brim, crown, cord, feather);
+      headAccessoryMount.add(hatGroup);
+    } else if (accessory === 'bell_collar') {
+      const collarGroup = new THREE.Group();
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.042, 5, 12), flatMat(0xc93134, 0.72));
+      strap.rotation.x = Math.PI * 0.42;
+      const bellPivot = new THREE.Group();
+      bellPivot.position.set(0, -0.14, 0.22);
+      const bellBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.075, 0.11, 7),
+        flatMat(0xf4c842, 0.35, 0xd99616, 0.25),
+      );
+      bellBody.position.y = -0.05;
+      const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.026, 5, 5), flatMat(0x5a3e22, 0.6));
+      clapper.position.y = -0.11;
+      bellPivot.add(bellBody, clapper);
+      collarGroup.add(strap, bellPivot);
+      neckAccessoryMount.add(collarGroup);
+      animatedAccessoryPart = bellPivot;
+    } else if (accessory === 'matching_scarf') {
+      const scarfGroup = new THREE.Group();
+      const hex = SCARF_HEX_MAP[playerScarf] ?? 0xf2c94c;
+      const scarfMat = flatMat(
+        hex,
+        0.74,
+        playerScarf === 'frost_ice' ? 0x3596c4 : 0x000000,
+        playerScarf === 'frost_ice' ? 0.35 : 0,
+      );
+      matchingScarfMat = scarfMat;
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.056, 5, 12), scarfMat);
+      wrap.rotation.x = Math.PI * 0.42;
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0.14, -0.05, 0.14);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.042, 0.3), scarfMat);
+      tail.position.set(0.06, -0.02, -0.14);
+      tail.rotation.y = 0.28;
+      tailPivot.add(tail);
+      scarfGroup.add(wrap, tailPivot);
+      neckAccessoryMount.add(scarfGroup);
+      animatedAccessoryPart = tailPivot;
+    } else if (accessory === 'edelweiss_crown') {
+      const crownGroup = new THREE.Group();
+      const vine = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.024, 5, 12), flatMat(0x2d7a53, 0.8));
+      vine.rotation.x = Math.PI / 2;
+      crownGroup.add(vine);
+      const petalMat = flatMat(0xf8fbff, 0.5, 0xfff5d6, 0.25);
+      const centerMat = flatMat(0xf4c842, 0.45, 0xffc83b, 0.35);
+      const angles = [0.25, 1.35, 2.55, -0.85];
+      for (const ang of angles) {
+        const flower = new THREE.Group();
+        flower.position.set(Math.cos(ang) * 0.2, 0.02, Math.sin(ang) * 0.2);
+        const petals = new THREE.Mesh(new THREE.OctahedronGeometry(0.062, 0), petalMat);
+        petals.scale.set(1.2, 0.55, 1.2);
+        const center = new THREE.Mesh(new THREE.SphereGeometry(0.028, 5, 5), centerMat);
+        center.position.y = 0.02;
+        flower.add(petals, center);
+        crownGroup.add(flower);
+      }
+      headAccessoryMount.add(crownGroup);
+    }
+  };
 
   const tmpColor = new THREE.Color();
 
@@ -539,6 +800,9 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     setCrackLevel() {
       // Only applies to egg stage
     },
+    setAccessory(accessory, playerScarf) {
+      applyAccessory(accessory, playerScarf);
+    },
     animate(st) {
       if (!st.onScreen) return;
 
@@ -546,7 +810,7 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
       const invXZ = 1 / Math.sqrt(Math.max(0.55, squashY));
       bodyPivot.scale.set(invXZ, squashY, invXZ);
 
-      // Aurora color-shifting shimmer
+      // Aurora color-shifting shimmer + Grown Aurora orbiting starlight motes
       if (form.feature === 'aurora' && !st.reducedMotion) {
         const hue = (st.time * 0.09) % 1;
         tmpColor.setHSL(hue, 0.65, 0.62);
@@ -554,6 +818,18 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
         tmpColor.setHSL((hue + 0.22) % 1, 0.8, 0.68);
         accentMat.color.copy(tmpColor);
         accentMat.emissive.copy(tmpColor);
+      }
+      if (auroraOrbiters.length > 0) {
+        const orbitSpeed = st.reducedMotion ? 0.45 : 1.9;
+        for (let i = 0; i < auroraOrbiters.length; i++) {
+          const ang = st.time * orbitSpeed + (i * Math.PI * 2) / auroraOrbiters.length;
+          auroraOrbiters[i].position.set(
+            Math.cos(ang) * 0.42,
+            0.78 + Math.sin(st.time * 2.5 + i) * 0.06,
+            Math.sin(ang) * 0.36 - 0.04,
+          );
+          auroraOrbiters[i].rotation.y = st.time * 2.4 + i;
+        }
       }
 
       // Subtle leaning sparkle aura
@@ -635,6 +911,20 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
         const angle = Math.sin(st.time * flapFreq) * flapAmp + 0.15;
         leftWing.rotation.z = -angle;
         rightWing.rotation.z = angle;
+      }
+
+      // Gentle sway/flutter for Bell Collar or Matching Scarf
+      if (animatedAccessoryPart && !st.reducedMotion) {
+        if (currentAccessory === 'bell_collar') {
+          const swingAmp = st.speed > 0.3 ? 0.35 : 0.08;
+          animatedAccessoryPart.rotation.z = Math.sin(st.time * (st.speed > 0.3 ? 10 : 3.5)) * swingAmp;
+        } else if (currentAccessory === 'matching_scarf') {
+          const flutFreq = st.gliding || st.sledding ? 14 : 4.5 + st.speed;
+          animatedAccessoryPart.rotation.x =
+            st.gliding || st.sledding
+              ? 0.22 + Math.sin(st.time * flutFreq) * 0.18
+              : -0.08 + Math.sin(st.time * flutFreq) * 0.1;
+        }
       }
 
       // Floating hearts / Zzz emotes

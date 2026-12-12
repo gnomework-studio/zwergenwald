@@ -1,4 +1,5 @@
 import type {
+  CompanionAccessoryId,
   CompanionAffinities,
   CompanionCareStyle,
   CompanionElement,
@@ -191,6 +192,49 @@ export class CompanionManager {
     return st.owned.find((c) => c.id === st.activeId) ?? null;
   }
 
+  getCottageCompanions(): CompanionRecord[] {
+    const st = this.host.getCompanionState();
+    return st.owned.filter((c) => c.id !== st.activeId);
+  }
+
+  setActiveCompanion(companionId: string): boolean {
+    const st = this.host.getCompanionState();
+    const target = st.owned.find((c) => c.id === companionId);
+    if (!target || st.activeId === companionId) return false;
+    st.activeId = companionId;
+    this.nappingTimer = 0;
+    this.bus.emit('sfx', { name: 'collect' });
+    this.bus.emit('companionCareVisual', { kind: 'hearts' });
+    this.bus.emit('toast', {
+      message: `🐾 ${target.name} hops up happily to walk with you!`,
+      duration: 3400,
+    });
+    this.host.persistDiscrete('companion_swapped');
+    return true;
+  }
+
+  equipAccessory(accessory: CompanionAccessoryId): boolean {
+    const active = this.getActive();
+    if (!active || active.stage === 'egg') return false;
+    if (active.accessory === accessory) return false;
+    const st = this.host.getCompanionState();
+    if (!st.unlockedAccessories.includes(accessory)) {
+      st.unlockedAccessories.push(accessory);
+    }
+    active.accessory = accessory;
+    this.bus.emit('sfx', { name: 'collect' });
+    this.bus.emit('companionCareVisual', { kind: 'hearts' });
+    this.host.persistDiscrete('companion_equip_accessory');
+    return true;
+  }
+
+  private unlockAccessory(accessory: CompanionAccessoryId): void {
+    const st = this.host.getCompanionState();
+    if (!st.unlockedAccessories.includes(accessory)) {
+      st.unlockedAccessories.push(accessory);
+    }
+  }
+
   isNapping(): boolean {
     return this.nappingTimer > 0;
   }
@@ -341,6 +385,7 @@ export class CompanionManager {
     if (!st.discoveredForms.includes('baby_wurmchen')) {
       st.discoveredForms.push('baby_wurmchen');
     }
+    this.unlockAccessory('tyrolean_hat');
 
     this.bus.emit('sfx', { name: 'companionEvolve' });
     this.bus.emit('companionCareVisual', { kind: 'sparkle' });
@@ -501,6 +546,7 @@ export class CompanionManager {
 
     const st = this.host.getCompanionState();
     st.miniGameCounts[gameId] = (st.miniGameCounts[gameId] ?? 0) + 1;
+    this.unlockAccessory('bell_collar');
 
     active.meters.fun = clamp100(active.meters.fun + 32);
     active.meters.cozy = clamp100(active.meters.cozy + 12);
@@ -547,6 +593,7 @@ export class CompanionManager {
       rec.stage = 'young';
       rec.element = element;
       rec.formId = getFormIdForStage('young', element, null);
+      this.unlockAccessory('matching_scarf');
     } else if (rec.stage === 'young') {
       const element = rec.element ?? resolveEvolutionElement(rec.affinities);
       const style = resolveCareStyle(rec.carePoints);
@@ -554,6 +601,7 @@ export class CompanionManager {
       rec.element = element;
       rec.careStyle = style;
       rec.formId = getFormIdForStage('grown', element, style);
+      this.unlockAccessory('edelweiss_crown');
     } else {
       return false;
     }

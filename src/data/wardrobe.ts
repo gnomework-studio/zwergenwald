@@ -1,4 +1,10 @@
-import type { HatStyle, SaveDataV1, ScarfStyle, ZoneId } from '../types';
+import type {
+  CompanionAccessoryId,
+  HatStyle,
+  SaveDataV1,
+  ScarfStyle,
+  ZoneId,
+} from '../types';
 
 export interface CosmeticItem<T extends string> {
   id: T;
@@ -7,6 +13,12 @@ export interface CosmeticItem<T extends string> {
   unlockHint: string;
   isUnlocked: (state: Readonly<SaveDataV1>) => boolean;
 }
+
+export const SCARF_HEX_MAP: Record<ScarfStyle, number> = {
+  gold: 0xf2c94c,
+  frost_ice: 0x8de2ff,
+  holly_red: 0xd9383a,
+};
 
 export interface TrailStampDef {
   id: string;
@@ -147,3 +159,54 @@ export const SCARF_CATALOG: readonly CosmeticItem<ScarfStyle>[] = [
     isUnlocked: (s) => s.stamps.length >= 3,
   },
 ];
+
+export const COMPANION_ACCESSORY_CATALOG: readonly CosmeticItem<CompanionAccessoryId>[] = [
+  {
+    id: 'none',
+    name: 'Natural Fur & Scales',
+    description: 'Au naturel—showing off your Waldfreund’s cozy Alpine colors.',
+    unlockHint: 'Always unlocked',
+    isUnlocked: () => true,
+  },
+  {
+    id: 'tyrolean_hat',
+    name: 'Tiny Tyrolean Hat',
+    description: 'Jaunty forest-green North Tyrol felt hat tucked with a snowy feather.',
+    unlockHint: 'Hatch your first speckled egg from Opa Wastl',
+    isUnlocked: (s) =>
+      s.companions.unlockedAccessories.includes('tyrolean_hat') ||
+      s.companions.discoveredForms.includes('baby_wurmchen') ||
+      s.companions.owned.some((c) => c.stage !== 'egg'),
+  },
+  {
+    id: 'bell_collar',
+    name: 'Alpine Bell Collar',
+    description: 'Festive crimson wool collar with a shiny golden Tyrolean cowbell.',
+    unlockHint: 'Play any Waldfreund mini-game together (Fetch, Berries, Echo, or Hide & Seek)',
+    isUnlocked: (s) =>
+      s.companions.unlockedAccessories.includes('bell_collar') ||
+      Object.values(s.companions.miniGameCounts).some((n) => n > 0) ||
+      COMPANION_STAMPS.some((st) => s.stamps.includes(st.id)),
+  },
+  {
+    id: 'matching_scarf',
+    name: 'Matching Knitted Scarf',
+    description: 'A snug mini winter scarf that automatically matches Seppi’s equipped scarf!',
+    unlockHint: 'Raise a Waldfreund to Young stage or collect 2+ Stamps',
+    isUnlocked: (s) =>
+      s.companions.unlockedAccessories.includes('matching_scarf') ||
+      s.companions.owned.some((c) => c.stage === 'young' || c.stage === 'grown') ||
+      s.stamps.length >= 2,
+  },
+  {
+    id: 'edelweiss_crown',
+    name: 'Edelweiss Flower Crown',
+    description: 'Delicate snowy Alpine Edelweiss star-blossoms woven into a royal wreath.',
+    unlockHint: 'Raise a Waldfreund to Grown stage or light 2+ Christmas Beacons',
+    isUnlocked: (s) =>
+      s.companions.unlockedAccessories.includes('edelweiss_crown') ||
+      s.companions.owned.some((c) => c.stage === 'grown') ||
+      s.litBeacons.length >= 2,
+  },
+];
+

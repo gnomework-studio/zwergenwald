@@ -25,6 +25,7 @@ import {
   SnowSparkleField,
 } from '../../assets/builders/AlpineProps';
 import { ZoneBaddie } from '../../gameplay/ZoneBaddie';
+import { CottageCompanions } from '../../gameplay/CottageCompanions';
 import { GNOMES } from '../../data/gnomes';
 import {
   animateZoneGnomes,
@@ -465,6 +466,10 @@ export function buildZwergenwaldZone(ctx: ZoneBuildContext): ZoneInstance {
   const brazier = createFireBrazier(brazierPos, true);
   root.add(brazier.group);
 
+  // Resting Waldfreunde lounging peacefully around Opa Wastl's Tree-Stump Cottage
+  const cottageCompanions = new CottageCompanions(terrain, ctx.quests, interactables);
+  root.add(cottageCompanions.group);
+
   const startSnowballToss = () => {
     snowballActive = true;
     bellTargets.forEach((b) => {
@@ -490,6 +495,7 @@ export function buildZwergenwaldZone(ctx: ZoneBuildContext): ZoneInstance {
     beaconShrine.setFrost(s.trailSignThawed ? 0 : 1);
     greatTree.setLitLevel(s.litBeacons.length, s.finaleCompleted);
     stampPost.refresh();
+    cottageCompanions.refresh();
 
     for (const c of collectibles) {
       const owned = s.collectedWarmthIds.includes(c.id);
@@ -530,6 +536,7 @@ export function buildZwergenwaldZone(ctx: ZoneBuildContext): ZoneInstance {
     refreshState,
     update(dt, time, player) {
       animateZoneGnomes(gnomes, dt, time, player.position);
+      cottageCompanions.update(dt, time, player.position);
       smoke.update(dt, time);
       wildlife.update(dt, time, player.position, terrain);
       sparkles.update(time);
@@ -550,6 +557,7 @@ export function buildZwergenwaldZone(ctx: ZoneBuildContext): ZoneInstance {
       }
     },
     dispose() {
+      cottageCompanions.dispose();
       disposeObjectTree(root);
     },
   };
