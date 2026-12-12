@@ -71,6 +71,7 @@ export class SnowballSystem {
   private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly tmpHit = new THREE.Vector3();
   private throwCooldown = 0;
+  private onSnowballLandedCb: ((pos: THREE.Vector3) => void) | null = null;
 
   constructor(bus: EventBus, particles: ParticleSystem) {
     this.bus = bus;
@@ -103,6 +104,10 @@ export class SnowballSystem {
     this.reticle.rotation.x = -Math.PI / 2;
     this.reticle.visible = false;
     this.group.add(this.reticle);
+  }
+
+  setOnSnowballLanded(cb: ((pos: THREE.Vector3) => void) | null): void {
+    this.onSnowballLandedCb = cb;
   }
 
   clearTargetsAndProjectiles(): void {
@@ -305,7 +310,12 @@ export class SnowballSystem {
       const groundY = terrain.getHeight(sb.mesh.position.x, sb.mesh.position.z);
       if (hit || sb.life > 2.6 || sb.mesh.position.y <= groundY + 0.12) {
         if (!hit) {
-          this.particles.emitSparkles(sb.mesh.position.clone(), 0xe6f4ff, 6);
+          const landPos = sb.mesh.position.clone();
+          landPos.y = groundY;
+          this.particles.emitSparkles(landPos.clone(), 0xe6f4ff, 6);
+          if (sb.mesh.position.y <= groundY + 0.12) {
+            this.onSnowballLandedCb?.(landPos);
+          }
         }
         this.group.remove(sb.mesh);
         sb.mesh.geometry.dispose();

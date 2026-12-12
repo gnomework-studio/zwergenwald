@@ -15,6 +15,10 @@ import { PlayerController } from '../gameplay/PlayerController';
 import { QuestManager } from '../gameplay/QuestManager';
 import { SnowballSystem } from '../gameplay/SnowballSystem';
 import { CompanionController } from '../gameplay/CompanionController';
+import {
+  CompanionMiniGameRunner,
+  type CompanionMiniGameId,
+} from '../gameplay/CompanionMiniGameRunner';
 import { AudioEngine } from '../audio/AudioEngine';
 import { GameUI } from '../ui/GameUI';
 import { exportHolidayPostcardPng, type PostcardFrame } from '../ui/PhotoMode';
@@ -49,6 +53,7 @@ export class GameEngine {
   private readonly finale = new FinaleDirector();
   private readonly snowballs: SnowballSystem;
   private readonly companionCtrl = new CompanionController();
+  private readonly companionGames: CompanionMiniGameRunner;
   private readonly player = new PlayerController();
   private readonly playerRig: GnomeRig;
   private readonly ui: GameUI;
@@ -95,8 +100,17 @@ export class GameEngine {
     this.scene = new THREE.Scene();
     this.atmosphere = new AtmosphereController(this.scene);
     this.cameraRig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
-    this.scene.add(this.particles.group, this.firefly.group, this.companionCtrl.group);
+    this.companionGames = new CompanionMiniGameRunner(this.bus, this.particles);
+    this.scene.add(
+      this.particles.group,
+      this.firefly.group,
+      this.companionCtrl.group,
+      this.companionGames.group,
+    );
     this.snowballs = new SnowballSystem(this.bus, this.particles);
+    this.snowballs.setOnSnowballLanded((pos) => {
+      this.companionGames.onSnowballLanded(pos, this.quests.companions);
+    });
     this.scene.add(this.snowballs.group);
 
     this.quests = new QuestManager(this.saveManager, this.bus);
@@ -143,11 +157,19 @@ export class GameEngine {
       },
       onBellClick: (idx) => {
         this.audio.unlock();
-        this.activeZone?.onBellInput?.(idx);
+        if (this.companionGames.isEchoSongActive()) {
+          this.companionGames.onEchoInput(idx, this.quests.companions);
+        } else {
+          this.activeZone?.onBellInput?.(idx);
+        }
       },
       onBellControl: (cmd) => {
         this.audio.unlock();
-        this.activeZone?.onBellControl?.(cmd);
+        if (this.companionGames.isEchoSongActive()) {
+          this.companionGames.onEchoControl(cmd, this.quests.companions);
+        } else {
+          this.activeZone?.onBellControl?.(cmd);
+        }
       },
       onEquipHat: (hat) => {
         this.audio.unlock();
@@ -220,6 +242,13 @@ export class GameEngine {
         if (this.quests.companions.renameActive(name)) {
           this.ui.showToast(`🐾 Say hello to ${this.quests.companions.getActive()?.name ?? name}!`, 3400);
         }
+      },
+      onStartCompanionMiniGame: (gameId) => {
+        this.audio.unlock();
+        this.startCompanionMiniGame(gameId);
+      },
+      onStopCompanionMiniGame: () => {
+        this.companionGames.stop();
       },
       onExportSaveJson: () => {
         this.quests.flushSave(true);
@@ -352,7 +381,7 @@ export class GameEngine {
       void this.exitInterior();
     });
     this.bus.on('minigameBanner', ({ text }) => {
-      this.ui.setMiniGameBanner(text);
+      this.ui.setMiniGameBanner(text, Boolean(this.companionGames.activeGame));
     });
     this.bus.on('bellUi', (state) => {
       this.bellMiniGameActive = state.open;
@@ -566,6 +595,9 @@ export class GameEngine {
       case 'give_companion_egg':
         this.quests.companions.giveEgg();
         break;
+      case 'start_companion_hide_and_seek':
+        this.startCompanionMiniGame('hide_and_seek');
+        break;
       case 'request_open_map':
         if (this.activeInterior) {
           void this.exitInterior();
@@ -582,7 +614,23 @@ export class GameEngine {
     }
   }
 
+  private startCompanionMiniGame(gameId: CompanionMiniGameId): void {
+    if (!this.activeZone) return;
+    if (this.activeInterior && gameId !== 'echo_song') {
+      this.ui.showToast('Step outside into the snow to play that game together!', 3400);
+      return;
+    }
+    this.companionGames.start(
+      gameId,
+      this.quests.companions,
+      this.player,
+      this.activeZone.terrain,
+      this.companionCtrl,
+    );
+  }
+
   private startGrandFinale(): void {
+    this.companionGames.stop();
     this.quests.completeFinale();
     this.atmosphere.setAct(3);
     this.atmosphere.setFinaleAuroraBoost(true);
@@ -612,6 +660,7 @@ export class GameEngine {
         : 'Fresh gingerbread ovens & steaming Kinderpunsch';
 
     await this.ui.playTransition(title, sub, () => {
+      this.companionGames.stop();
       if (this.activeZone) {
         this.scene.remove(this.activeZone.root);
         this.activeZone.dispose();
@@ -686,6 +735,7 @@ export class GameEngine {
   }
 
   private loadZone(zoneId: ZoneId, immediateAct: boolean, customSpawn?: [number, number]): void {
+    this.companionGames.stop();
     if (this.activeZone) {
       this.scene.remove(this.activeZone.root);
       this.activeZone.dispose();
@@ -918,7 +968,22 @@ export class GameEngine {
           this.ui.isModalOpen || this.bellMiniGameActive,
         );
 
-        // Update active Waldfreund companion follow AI, meters, and frustum-culled animations
+        // Update active Waldfreund companion mini-games & companion follow AI
+        if (this.companionGames.isEchoSongActive() && !this.ui.isModalOpen && input.bellKey > 0) {
+          this.companionGames.onEchoInput(input.bellKey - 1, this.quests.companions);
+        }
+        const gameOverride =
+          !this.ui.isModalOpen
+            ? this.companionGames.update(
+                fixedDt,
+                this.elapsed,
+                this.quests.companions,
+                this.player,
+                this.activeZone.terrain,
+                this.companionCtrl,
+              )
+            : { overrideTarget: null, overrideAuraColor: null };
+
         const nearFireNow =
           this.activeZone.firePositions?.some(
             (fp) => fp.distanceTo(this.player.position) < 7.5,
@@ -942,6 +1007,8 @@ export class GameEngine {
             gnomePositions,
             reducedMotion: settings.reducedMotion,
             paused: this.ui.isModalOpen || this.bellMiniGameActive,
+            overrideTarget: gameOverride.overrideTarget,
+            overrideAuraColor: gameOverride.overrideAuraColor,
           },
         );
 

@@ -12,7 +12,14 @@ import type {
 } from '../types';
 import { VALLEY_BEACON_ZONES, ZONE_ORDER, ZONES } from '../data/zones';
 import { GNOMES } from '../data/gnomes';
-import { BADDIE_REGISTRY, HAT_CATALOG, SCARF_CATALOG, TRAIL_STAMPS } from '../data/wardrobe';
+import {
+  BADDIE_REGISTRY,
+  COMPANION_STAMPS,
+  HAT_CATALOG,
+  SCARF_CATALOG,
+  TRAIL_STAMPS,
+} from '../data/wardrobe';
+import type { CompanionMiniGameId } from '../gameplay/CompanionMiniGameRunner';
 import {
   COMPANION_FOODS,
   getCompanionForm,
@@ -53,6 +60,8 @@ export interface UICallbacks {
   onCompanionWarm?: () => void;
   onCompanionNap?: () => void;
   onCompanionRename?: (name: string) => void;
+  onStartCompanionMiniGame?: (gameId: CompanionMiniGameId) => void;
+  onStopCompanionMiniGame?: () => void;
   onExportSaveJson?: () => string;
   onRestoreSaveJson?: (jsonText: string) => boolean;
   onDebugAction?: (
@@ -86,6 +95,8 @@ export class GameUI {
   private evolutionBanner!: HTMLElement;
   private evolutionBannerSub!: HTMLElement;
   private minigameBanner!: HTMLElement;
+  private minigameText!: HTMLElement;
+  private minigameStopBtn!: HTMLButtonElement;
   private baddieBanner!: HTMLElement;
   private aimBanner!: HTMLElement;
 
@@ -178,7 +189,7 @@ export class GameUI {
             <span class="hud-act-label" id="hud-act">Act I — Crisp Alpine Afternoon</span>
           </div>
           <div class="hud-subrow">
-            <div class="hud-pill hud-stats-pill" id="hud-stats">🏮 0/4<span class="stat-label"> Beacons</span> • 🎅 0/14<span class="stat-label"> Gnomes</span> • 🔖 0/5<span class="stat-label"> Stamps</span></div>
+            <div class="hud-pill hud-stats-pill" id="hud-stats">🏮 0/4<span class="stat-label"> Beacons</span> • 🎅 0/14<span class="stat-label"> Gnomes</span> • 🔖 0/9<span class="stat-label"> Stamps</span></div>
             <div class="warmth-bar" id="warmth-bar" aria-label="Warmth Stamina"></div>
           </div>
         </div>
@@ -192,13 +203,20 @@ export class GameUI {
       </div>
 
       <div class="compass-bar" id="compass-bar" aria-label="Alpine Compass"></div>
-      <div class="toast-stack" id="toast-stack"></div>
+      <div class="top-banner-stack" id="top-banner-stack">
+        <div class="baddie-banner" id="baddie-banner"></div>
+        <div class="minigame-banner" id="minigame-banner">
+          <div class="minigame-banner-row">
+            <span id="minigame-text"></span>
+            <button class="minigame-stop-btn" id="btn-minigame-stop" type="button" title="Stop mini-game" style="display:none;">✕</button>
+          </div>
+        </div>
+        <div class="toast-stack" id="toast-stack"></div>
+      </div>
       <div class="evolution-banner ui-interactive" id="evolution-banner" role="status">
         <div class="evolution-banner-title">✨ Dein Waldfreund ist gewachsen! ✨</div>
         <div class="evolution-banner-sub" id="evolution-banner-sub">Your Forest Friend has grown!</div>
       </div>
-      <div class="minigame-banner" id="minigame-banner"></div>
-      <div class="baddie-banner" id="baddie-banner"></div>
       <div class="aim-banner" id="aim-banner">❄️ Aiming Snowball: Point mouse or A/D/W/S • Release [F] or Click to throw!</div>
 
       <button class="interact-prompt" id="interact-prompt" type="button">
@@ -487,8 +505,14 @@ export class GameUI {
     this.evolutionBanner = this.root.querySelector('#evolution-banner')!;
     this.evolutionBannerSub = this.root.querySelector('#evolution-banner-sub')!;
     this.minigameBanner = this.root.querySelector('#minigame-banner')!;
+    this.minigameText = this.root.querySelector('#minigame-text')!;
+    this.minigameStopBtn = this.root.querySelector('#btn-minigame-stop')!;
     this.baddieBanner = this.root.querySelector('#baddie-banner')!;
     this.aimBanner = this.root.querySelector('#aim-banner')!;
+    this.minigameStopBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onStopCompanionMiniGame?.();
+    });
 
     this.titleModal = this.root.querySelector('#title-modal')!;
     this.continueBtn = this.root.querySelector('#btn-continue')!;
@@ -962,10 +986,11 @@ export class GameUI {
     const valleyLit = VALLEY_BEACON_ZONES.filter((z) => state.litBeacons.includes(z)).length;
     const summitStar = state.litBeacons.includes('neunerkoepfle') ? '+★' : '';
     const treeTag = state.finaleCompleted ? ' • ⭐<span class="stat-label"> Tree Lit!</span>' : '';
+    const totalStamps = TRAIL_STAMPS.length + COMPANION_STAMPS.length;
     this.statsPill.innerHTML =
       `🏮 ${valleyLit}/4${summitStar}<span class="stat-label"> Beacons</span>` +
       ` • 🎅 ${state.foundGnomes.length}/${GNOMES.length}<span class="stat-label"> Gnomes</span>` +
-      ` • 🔖 ${state.stamps.length}/${TRAIL_STAMPS.length}<span class="stat-label"> Stamps</span>${treeTag}`;
+      ` • 🔖 ${state.stamps.length}/${totalStamps}<span class="stat-label"> Stamps</span>${treeTag}`;
 
     const pipCount = Math.max(3, Math.round(maxStamina));
     if (this.warmthBar.childElementCount !== pipCount) {
@@ -1051,10 +1076,11 @@ export class GameUI {
     const mins = Math.max(1, Math.round(state.playtimeSeconds / 60));
     const valley = VALLEY_BEACON_ZONES.filter((z) => state.litBeacons.includes(z)).length;
     const bonus = state.litBeacons.includes('neunerkoepfle') ? ' + Bonus Summit Peak!' : '';
+    const totalStamps = TRAIL_STAMPS.length + COMPANION_STAMPS.length;
     this.finaleStats.innerHTML = `
       The Great Valley Tree shines over Nesselwängler Zwergenwald under the starry Tyrolean Aurora!<br/><br/>
       🏮 <strong>${valley}/4 Valley Beacons</strong>${bonus}<br/>
-      🎅 <strong>${state.foundGnomes.length}/${GNOMES.length} Gnomes Met</strong> • 🔖 <strong>${state.stamps.length}/${TRAIL_STAMPS.length} Trail Stamps</strong><br/>
+      🎅 <strong>${state.foundGnomes.length}/${GNOMES.length} Gnomes Met</strong> • 🔖 <strong>${state.stamps.length}/${totalStamps} Stamps</strong><br/>
       👹 <strong>${state.scaredBaddies.length}/${BADDIE_REGISTRY.length} Folklore Baddies Scared</strong> • ⏱️ <strong>~${mins} min</strong>
     `;
     this.isModalOpen = true;
@@ -1071,12 +1097,16 @@ export class GameUI {
     }
   }
 
-  setMiniGameBanner(text: string | null): void {
+  setMiniGameBanner(text: string | null, showStop = false): void {
     if (text) {
-      this.minigameBanner.textContent = text;
+      if (this.minigameText.textContent !== text) {
+        this.minigameText.textContent = text;
+      }
+      this.minigameStopBtn.style.display = showStop ? 'inline-block' : 'none';
       this.minigameBanner.classList.add('open');
     } else {
       this.minigameBanner.classList.remove('open');
+      this.minigameStopBtn.style.display = 'none';
     }
   }
 
@@ -1112,15 +1142,20 @@ export class GameUI {
     totalNotes: number;
     flashBell?: number | null;
     hintText?: string | null;
+    mode?: 'bells' | 'echo';
+    statusOverride?: string;
+    buttonLabels?: readonly string[];
   }): void {
     this.bellPanel.classList.toggle('open', state.open);
     this.syncOverlayState();
     if (!state.open) return;
 
     const listening = state.phase === 'listening';
-    this.bellStatus.textContent = listening
-      ? `🔔 Round ${state.round}/${state.totalRounds} — 🎵 Watch & listen…`
-      : `🔔 Round ${state.round}/${state.totalRounds} — ✨ Your turn! Repeat the bells`;
+    this.bellStatus.textContent =
+      state.statusOverride ??
+      (listening
+        ? `🔔 Round ${state.round}/${state.totalRounds} — 🎵 Watch & listen…`
+        : `🔔 Round ${state.round}/${state.totalRounds} — ✨ Your turn! Repeat the bells`);
 
     this.bellReplayBtn.disabled = listening;
     this.bellHint.textContent = state.hintText ?? '';
@@ -1132,7 +1167,10 @@ export class GameUI {
       this.bellPips.appendChild(pip);
     }
 
+    const defaultLabels = ['1 • C', '2 • D', '3 • E', '4 • G'];
+    const labels = state.buttonLabels ?? defaultLabels;
     this.bellButtons.forEach((btn, idx) => {
+      btn.textContent = labels[idx] ?? defaultLabels[idx];
       btn.classList.toggle('listening', listening);
       if (state.flashBell === idx) {
         btn.classList.remove('demo-lit');
@@ -1272,9 +1310,10 @@ export class GameUI {
 
     if (this.activeScrapbookTab === 'scrapbook') {
       // Trail Stamps
+      const trailCollected = TRAIL_STAMPS.filter((st) => s.stamps.includes(st.id)).length;
       const stHead = document.createElement('div');
       stHead.className = 'scrapbook-section-title';
-      stHead.textContent = `🔖 Carved Trail Stamps (${s.stamps.length}/${TRAIL_STAMPS.length})`;
+      stHead.textContent = `🔖 Carved Trail Stamps (${trailCollected}/${TRAIL_STAMPS.length})`;
       const stGrid = document.createElement('div');
       stGrid.className = 'scrapbook-grid';
       for (const st of TRAIL_STAMPS) {
@@ -1286,6 +1325,24 @@ export class GameUI {
           <div class="stamp-card-sub">${st.subtitle}</div>
         `;
         stGrid.appendChild(card);
+      }
+
+      // Waldfreund Play Stamps
+      const compCollected = COMPANION_STAMPS.filter((st) => s.stamps.includes(st.id)).length;
+      const csHead = document.createElement('div');
+      csHead.className = 'scrapbook-section-title';
+      csHead.textContent = `🐾 Waldfreund Play Stamps (${compCollected}/${COMPANION_STAMPS.length})`;
+      const csGrid = document.createElement('div');
+      csGrid.className = 'scrapbook-grid';
+      for (const st of COMPANION_STAMPS) {
+        const done = s.stamps.includes(st.id);
+        const card = document.createElement('div');
+        card.className = `stamp-card${done ? ' done' : ''}`;
+        card.innerHTML = `
+          <div class="stamp-card-title"><span>${st.name}</span><span>${done ? '✅' : '○'}</span></div>
+          <div class="stamp-card-sub">${st.subtitle}</div>
+        `;
+        csGrid.appendChild(card);
       }
 
       // Folklore Baddies Scared
@@ -1322,7 +1379,7 @@ export class GameUI {
         gnGrid.appendChild(card);
       }
 
-      this.scrapbookBody.append(stHead, stGrid, bdHead, bdGrid, gnHead, gnGrid);
+      this.scrapbookBody.append(stHead, stGrid, csHead, csGrid, bdHead, bdGrid, gnHead, gnGrid);
     } else {
       // Cozy Gnome Wardrobe!
       const hatTitle = document.createElement('div');
@@ -1618,6 +1675,32 @@ export class GameUI {
           ? `<div class="care-food-grid">${foodsHtml}</div>`
           : ''
       }
+
+      ${
+        c.stage !== 'egg'
+          ? `
+        <div class="care-games-title">🎮 Play Together (Earns Growth + Stamps!)</div>
+        <div class="care-games-grid">
+          <button class="care-game-btn" data-cgame="fetch" type="button">
+            <span>❄️ Snowball Fetch</span>
+            <span class="care-game-sub">Toss 3 snowballs</span>
+          </button>
+          <button class="care-game-btn" data-cgame="berry_hunt" type="button">
+            <span>🫐 Berry Hunt</span>
+            <span class="care-game-sub">Follow warm glow</span>
+          </button>
+          <button class="care-game-btn" data-cgame="echo_song" type="button">
+            <span>🎵 Echo Song</span>
+            <span class="care-game-sub">Repeat chirps</span>
+          </button>
+          <button class="care-game-btn" data-cgame="hide_and_seek" type="button">
+            <span>🙈 Hide &amp; Seek</span>
+            <span class="care-game-sub">Follow giggles</span>
+          </button>
+        </div>
+      `
+          : ''
+      }
     `;
 
     // Bind rename button
@@ -1697,6 +1780,14 @@ export class GameUI {
       btn.addEventListener('click', () => {
         const foodId = btn.dataset.food as CompanionFoodId;
         this.cb.onCompanionFeed?.(foodId);
+      });
+    });
+
+    this.companionBody.querySelectorAll<HTMLButtonElement>('[data-cgame]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const gameId = btn.dataset.cgame as CompanionMiniGameId;
+        this.closeCompanionCare();
+        this.cb.onStartCompanionMiniGame?.(gameId);
       });
     });
 

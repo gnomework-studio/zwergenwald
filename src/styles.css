@@ -1102,8 +1102,14 @@ body,
 }
 
 .dialogue-card {
-  max-height: calc(100dvh - 36px);
+  overflow: visible;
+  margin-top: 20px;
+}
+
+.dialogue-body {
+  max-height: calc(100dvh - 170px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .photo-toolbar {
@@ -1955,5 +1961,124 @@ body,
     align-items: stretch;
   }
 }
+
+.care-games-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9em;
+  color: var(--script-gold);
+  margin-top: 2px;
+}
+
+.care-games-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.care-game-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 58px;
+  padding: 8px 8px;
+  border-radius: 12px;
+  border: 2px solid rgba(242, 201, 76, 0.58);
+  background: linear-gradient(180deg, rgba(28, 96, 82, 0.92) 0%, rgba(16, 56, 48, 0.94) 100%);
+  color: #fff9ec;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.84em;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #0c2e28;
+}
+
+.care-game-btn:active {
+  transform: translateY(2px);
+}
+
+.care-game-sub {
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 0.78em;
+  color: #cfeae1;
+}
+
+.minigame-banner-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.minigame-stop-btn {
+  appearance: none;
+  pointer-events: auto;
+  border: 1.5px solid rgba(242, 201, 76, 0.75);
+  background: rgba(140, 32, 36, 0.92);
+  color: #fff8e6;
+  border-radius: 8px;
+  padding: 4px 10px;
+  min-width: 30px;
+  min-height: 28px;
+  font-size: 0.85em;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Unified vertical top banner stack: prevents baddie, mini-game, and toast banners from ever colliding */
+.top-banner-stack {
+  position: absolute;
+  top: max(50px, calc(env(safe-area-inset-top) + 46px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94vw, 520px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 18;
+}
+
+.top-banner-stack .baddie-banner,
+.top-banner-stack .minigame-banner,
+.top-banner-stack .toast-stack {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  transform: none;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.top-banner-stack .minigame-banner {
+  pointer-events: auto;
+}
+
+@media (max-width: 960px) {
+  .top-banner-stack {
+    top: calc(max(10px, env(safe-area-inset-top)) + 128px);
+  }
+}
+
+@media (max-width: 720px) {
+  .top-banner-stack {
+    top: calc(max(8px, env(safe-area-inset-top)) + 116px);
+  }
+}
+
+@media (max-height: 500px) {
+  .top-banner-stack {
+    top: calc(max(6px, env(safe-area-inset-top)) + 70px);
+  }
+}
+
+
 
 

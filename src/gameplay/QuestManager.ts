@@ -2,6 +2,7 @@ import type { CompanionSaveState, HatStyle, SaveDataV1, ScarfStyle, ZoneId } fro
 import { createFreshSave, SaveManager } from '../core/SaveManager';
 import { VALLEY_BEACON_ZONES } from '../data/zones';
 import { GNOMES } from '../data/gnomes';
+import { COMPANION_STAMPS, TRAIL_STAMPS } from '../data/wardrobe';
 import type { EventBus } from '../core/EventBus';
 import { CompanionManager } from './CompanionManager';
 
@@ -25,6 +26,7 @@ export class QuestManager {
         markDirtyForPeriodicSave: () => {
           this.dirty = true;
         },
+        collectStamp: (stampId, label) => this.collectStamp(stampId, label),
       },
       bus,
     );
@@ -117,9 +119,10 @@ export class QuestManager {
   collectStamp(stampId: string, label: string): boolean {
     if (this.state.stamps.includes(stampId)) return false;
     this.state.stamps.push(stampId);
+    const totalStamps = TRAIL_STAMPS.length + COMPANION_STAMPS.length;
     this.bus.emit('sfx', { name: 'collect' });
     this.bus.emit('toast', {
-      message: `Wanderpass Stamped: ${label}! (${this.state.stamps.length}/5 Stamps)`,
+      message: `Wanderpass Stamped: ${label}! (${this.state.stamps.length}/${totalStamps} Stamps)`,
       duration: 4400,
     });
     this.persist('stamp_collected');

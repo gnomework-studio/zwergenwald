@@ -22,6 +22,9 @@ export interface GameEvents {
     totalNotes: number;
     flashBell?: number | null;
     hintText?: string | null;
+    mode?: 'bells' | 'echo';
+    statusOverride?: string;
+    buttonLabels?: readonly string[];
   };
   baddieScared: { baddieId: string; name: string };
   screenShake: { intensity: number; duration: number };

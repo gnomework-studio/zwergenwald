@@ -312,6 +312,20 @@ export class AudioEngine {
           this.playSfxTone(hz * 2, 0.07, 0.35, 'sine', i * 0.09 + 0.02);
         });
         break;
+      case 'companionChirp': {
+        // Playful pentatonic Tatzelwurm chirps (E5, F#5, G#5, B5) for Echo Song!
+        const chirpFreqs = [659.25, 739.99, 830.61, 987.77];
+        const hz = chirpFreqs[noteIndex % chirpFreqs.length];
+        this.playSfxTone(hz, 0.24, 0.28, 'sine', 0);
+        this.playSfxTone(hz * 1.5, 0.08, 0.16, 'triangle', 0.03);
+        break;
+      }
+      case 'companionGiggle':
+        // Cute bubbling 3-pip giggle (pitch scales louder/higher when player gets closer!)
+        this.playSfxTone(620 * pitch, 0.14, 0.09, 'sine', 0);
+        this.playSfxTone(780 * pitch, 0.16, 0.1, 'triangle', 0.08);
+        this.playSfxTone(920 * pitch, 0.13, 0.11, 'sine', 0.16);
+        break;
       case 'finaleChord':
         this.playStilleNachtFinale();
         break;

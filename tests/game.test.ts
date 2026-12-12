@@ -22,6 +22,10 @@ import {
 } from '../src/gameplay/CompanionManager';
 import { COMPANION_FORMS } from '../src/data/companions';
 import { createCompanionRig } from '../src/assets/builders/CompanionMesh';
+import { FetchLogic } from '../src/gameplay/minigames/FetchLogic';
+import { BerryHuntLogic } from '../src/gameplay/minigames/BerryHuntLogic';
+import { ECHO_SONG_ROUNDS, EchoSongLogic } from '../src/gameplay/minigames/EchoSongLogic';
+import { HideAndSeekLogic } from '../src/gameplay/minigames/HideAndSeekLogic';
 import { BELL_ROUNDS, BellChimesLogic } from '../src/gameplay/minigames/BellChimesLogic';
 import { buildGnomeDialogue } from '../src/data/dialogues';
 import { GNOMES } from '../src/data/gnomes';
@@ -557,5 +561,132 @@ describe('Waldfreund Phase 1: Save v3, Migration, Evolution, Care & CompanionMes
     }
   });
 });
+
+describe('Waldfreund Phase 2: 4 Companion Mini-Games & Stamps', () => {
+  it('runs FetchLogic through 3 snowball throws and completions without fail states', () => {
+    const fetch = new FetchLogic(3);
+    fetch.start();
+    expect(fetch.active).toBe(true);
+    expect(fetch.phase).toBe('waiting_throw');
+
+    for (let i = 1; i <= 3; i++) {
+      expect(fetch.onSnowballLanded(i * 4, -5)).toBe(true);
+      expect(fetch.phase).toBe('chasing');
+      // Extra throw while already chasing is ignored gracefully
+      expect(fetch.onSnowballLanded(99, 99)).toBe(false);
+      expect(fetch.onCompanionReachedBall()).toBe(true);
+      expect(fetch.phase).toBe('returning');
+      const res = fetch.onCompanionReturnedToPlayer();
+      expect(res).toEqual({
+        status: i === 3 ? 'complete' : 'continue',
+        catches: i,
+        total: 3,
+      });
+    }
+    expect(fetch.active).toBe(false);
+    expect(fetch.phase).toBe('complete');
+  });
+
+  it('tracks BerryHuntLogic warmth proximity gradient and 5-berry completion', () => {
+    const hunt = new BerryHuntLogic();
+    hunt.start([
+      { x: 10, z: 0 },
+      { x: 20, z: 0 },
+      { x: -10, z: 0 },
+      { x: 0, z: 12 },
+      { x: 0, z: -12 },
+    ]);
+    expect(hunt.active).toBe(true);
+
+    const far = hunt.getWarmthSignal(0, 0);
+    const warm = hunt.getWarmthSignal(5, 0);
+    const hot = hunt.getWarmthSignal(8.5, 0);
+    expect(hot.warmth).toBeGreaterThan(warm.warmth);
+    expect(warm.warmth).toBeGreaterThan(far.warmth);
+    expect(hot.level).toBe('hot');
+
+    // Collect all 5 berries
+    const coords = [
+      [10, 0],
+      [20, 0],
+      [-10, 0],
+      [0, 12],
+      [0, -12],
+    ];
+    let lastComplete = false;
+    for (const [x, z] of coords) {
+      const r = hunt.collectNearby(x, z, 2.6);
+      expect(r.collectedIds.length).toBe(1);
+      lastComplete = r.complete;
+    }
+    expect(lastComplete).toBe(true);
+    expect(hunt.active).toBe(false);
+    expect(hunt.getFoundCount()).toBe(5);
+  });
+
+  it('runs EchoSongLogic across all 3 rounds with gentle retry on mistakes', () => {
+    const echo = new EchoSongLogic();
+    echo.start();
+
+    // Wrong note never loses—just returns retry and resets current round inputIndex
+    const wrongNote = (ECHO_SONG_ROUNDS[0][0] + 1) % 4;
+    expect(echo.submit(wrongNote)).toEqual({ status: 'retry', round: 0, retriesInRound: 1 });
+    expect(echo.active).toBe(true);
+    expect(echo.round).toBe(0);
+
+    // Complete all 3 rounds cleanly
+    let lastStatus = '';
+    for (let r = 0; r < ECHO_SONG_ROUNDS.length; r++) {
+      for (const note of ECHO_SONG_ROUNDS[r]) {
+        lastStatus = echo.submit(note).status;
+      }
+    }
+    expect(lastStatus).toBe('all_complete');
+    expect(echo.active).toBe(false);
+  });
+
+  it('runs HideAndSeekLogic proximity giggles, 3 finds, Liesl dialogue, and companion growth + stamp rewards', () => {
+    const hide = new HideAndSeekLogic();
+    hide.start([
+      { x: 15, z: 0, label: 'by the snowy spruces' },
+      { x: -12, z: 4, label: 'behind the frosty rock' },
+      { x: 0, z: -14, label: 'near the pine clearing' },
+    ]);
+
+    const farCue = hide.getProximityCue(0, 0);
+    const closeCue = hide.getProximityCue(12, 0);
+    expect(closeCue.giggleIntervalSeconds).toBeLessThan(farCue.giggleIntervalSeconds);
+    expect(closeCue.level).toBe('very_close');
+
+    expect(hide.checkFound(0, 0).found).toBe(false);
+    expect(hide.checkFound(14, 0)).toEqual({ found: true, round: 1, totalRounds: 3, complete: false });
+    expect(hide.checkFound(-12, 3.5)).toEqual({ found: true, round: 2, totalRounds: 3, complete: false });
+    expect(hide.checkFound(0, -13)).toEqual({ found: true, round: 3, totalRounds: 3, complete: true });
+    expect(hide.active).toBe(false);
+
+    // CompanionManager mini-game rewards & Liesl dialogue choice
+    const bus = new EventBus();
+    const qm = new QuestManager(new SaveManager(new MemoryStorage()), bus);
+    qm.thawTrailSign();
+    qm.companions.giveEgg();
+    qm.companions.hatchActiveEgg();
+    qm.companions.renameActive('Wuschel');
+
+    const lieslLines = buildGnomeDialogue('liesl', qm.getState());
+    const hasHideChoice = lieslLines.some((l) =>
+      l.choices?.some((c) => c.action === 'start_companion_hide_and_seek'),
+    );
+    expect(hasHideChoice).toBe(true);
+
+    const beforeGrowth = qm.companions.getActive()!.growthPoints;
+    expect(
+      qm.companions.completeMiniGame('hide_and_seek', 'stamp_wf_hide', 'Liesl’s Hide & Seek Stamp'),
+    ).toBe(true);
+    expect(qm.companions.getActive()!.growthPoints).toBeGreaterThan(beforeGrowth);
+    expect(qm.getState().stamps).toContain('stamp_wf_hide');
+    expect(qm.getState().companions.miniGameCounts.hide_and_seek).toBe(1);
+  });
+});
+
 
 

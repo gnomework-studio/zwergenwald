@@ -48,6 +48,40 @@ export const TRAIL_STAMPS: readonly TrailStampDef[] = [
   },
 ];
 
+export interface CompanionStampDef {
+  id: string;
+  gameId: 'fetch' | 'berry_hunt' | 'echo_song' | 'hide_and_seek';
+  name: string;
+  subtitle: string;
+}
+
+export const COMPANION_STAMPS: readonly CompanionStampDef[] = [
+  {
+    id: 'stamp_wf_fetch',
+    gameId: 'fetch',
+    name: 'Snowball Fetch Paw Stamp',
+    subtitle: 'Played 3 rounds of snowy Fetch with your Waldfreund',
+  },
+  {
+    id: 'stamp_wf_berries',
+    gameId: 'berry_hunt',
+    name: 'Winter Berry Sniffer Stamp',
+    subtitle: 'Sniffed out all 5 hidden winter berries together',
+  },
+  {
+    id: 'stamp_wf_echo',
+    gameId: 'echo_song',
+    name: 'Alpine Echo Song Stamp',
+    subtitle: 'Sang all 3 cozy melodies back to your Waldfreund',
+  },
+  {
+    id: 'stamp_wf_hide',
+    gameId: 'hide_and_seek',
+    name: 'Liesl’s Hide & Seek Stamp',
+    subtitle: 'Followed the giggles to find your hiding Waldfreund',
+  },
+];
+
 export const BADDIE_REGISTRY: readonly { id: string; name: string; zone: ZoneId }[] = [
   { id: 'zw_krampus', name: 'Wild Krampus', zone: 'zwergenwald' },
   { id: 'hs_frost_percht', name: 'Frost-Percht', zone: 'haldensee' },

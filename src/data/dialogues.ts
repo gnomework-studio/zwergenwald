@@ -91,13 +91,27 @@ export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): Dialogue
 
     case 'liesl': {
       const done = state.completedMiniGames.includes('snowball_toss');
+      const activeComp = state.companions.owned.find((c) => c.id === state.companions.activeId);
+      const canHideSeek = Boolean(activeComp && activeComp.stage !== 'egg');
+      const hideChoice = canHideSeek
+        ? [
+            {
+              label: `🙈 Play Hide & Seek with ${activeComp!.name}!`,
+              action: 'start_companion_hide_and_seek',
+            },
+          ]
+        : [];
+
       if (done) {
         return [
           {
             id: 'start',
             speaker: 'Liesl',
-            text: 'Heehee, what a snowy throw! Those pine-bells rang all the way to Nesselwängle! Want to play Snowball Pinecone Toss again for fun?',
+            text: canHideSeek
+              ? `Heehee, what a snowy throw—and look how cute ${activeComp!.name} is! Want to play Hide & Seek together or toss snowballs again?`
+              : 'Heehee, what a snowy throw! Those pine-bells rang all the way to Nesselwängle! Want to play Snowball Pinecone Toss again for fun?',
             choices: [
+              ...hideChoice,
               { label: 'Sure, let’s toss snowballs!', action: 'start_snowball_toss' },
               { label: 'Maybe later, Servus!' },
             ],
@@ -117,6 +131,7 @@ export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): Dialogue
           text: 'I hung 3 golden pine-bells up in the clearing! Hold [F] (or Right-Click) to aim your snowball arc and release to ring all 3 bells—I’ll give you an Enchanted Pinecone!',
           choices: [
             { label: 'Let’s play Snowball Toss!', action: 'start_snowball_toss' },
+            ...hideChoice,
             { label: 'I’ll come right back!' },
           ],
         },

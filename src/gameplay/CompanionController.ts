@@ -132,6 +132,14 @@ export class CompanionController {
       gnomePositions: THREE.Vector3[];
       reducedMotion: boolean;
       paused: boolean;
+      overrideTarget?: {
+        x: number;
+        z: number;
+        speedMult?: number;
+        teleport?: boolean;
+        crouched?: boolean;
+      } | null;
+      overrideAuraColor?: number | null;
     },
   ): void {
     this.syncRig(manager);
@@ -159,6 +167,7 @@ export class CompanionController {
 
     const mood = getCompanionMood(latest);
     const leaning = getCompanionLeaning(latest);
+    const auraColor = opts.overrideAuraColor ?? leaning.auraColor;
 
     // Off-screen frustum culling for mobile CPU/battery efficiency
     this.projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -167,7 +176,7 @@ export class CompanionController {
     this.hitSphere.radius = 1.4;
     const onScreen = this.frustum.intersectsSphere(this.hitSphere);
 
-    // Follow / Leash positioning
+    // Follow / Leash positioning (or active companion mini-game override)
     if (latest.stage === 'egg') {
       // Gently hover behind Seppi's left shoulder
       this.targetPos.set(
@@ -178,6 +187,37 @@ export class CompanionController {
       this.position.lerp(this.targetPos, Math.min(1, dt * 7));
       this.yaw = player.yaw;
       this.speed = playerHorizSpeed;
+    } else if (opts.overrideTarget) {
+      const ov = opts.overrideTarget;
+      manager.wakeUp();
+      if (ov.teleport) {
+        this.position.set(ov.x, terrain.getHeight(ov.x, ov.z), ov.z);
+        this.speed = 0;
+        this.idleTimer = 3;
+      } else {
+        const dx = ov.x - this.position.x;
+        const dz = ov.z - this.position.z;
+        const gap = Math.hypot(dx, dz);
+        if (gap > 0.35) {
+          const maxSpd = 7.4 * (ov.speedMult ?? 1.25);
+          const moveSpd = Math.min(maxSpd, Math.max(3.6, gap * 3.4));
+          const step = Math.min(gap, moveSpd * dt);
+          this.position.x += (dx / gap) * step;
+          this.position.z += (dz / gap) * step;
+          this.speed = moveSpd;
+          const desiredYaw = Math.atan2(dx, dz);
+          let diff = desiredYaw - this.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          this.yaw += diff * Math.min(1, dt * 12);
+          this.idleTimer = 0;
+        } else {
+          this.speed = 0;
+          this.idleTimer = 2.5;
+        }
+        const groundY = terrain.getHeight(this.position.x, this.position.z);
+        this.position.y += (groundY - this.position.y) * Math.min(1, dt * 12);
+      }
     } else {
       const distToPlayer = Math.hypot(
         player.position.x - this.position.x,
@@ -281,7 +321,7 @@ export class CompanionController {
           this.position.y + 0.4 + (2.6 - this.evolutionSwirlTimer) * 0.45,
           this.position.z + Math.sin(ang) * 0.95,
         );
-        particles.emitSparkles(this.tmpVec, leaning.auraColor, 2);
+        particles.emitSparkles(this.tmpVec, auraColor, 2);
       }
     }
 
@@ -292,13 +332,13 @@ export class CompanionController {
       dt,
       time,
       speed: this.speed,
-      sitting: this.idleTimer > 1.8 && !manager.isNapping(),
+      sitting: Boolean(opts.overrideTarget?.crouched) || (this.idleTimer > 1.8 && !manager.isNapping()),
       napping: manager.isNapping(),
       droopy: mood.droopy,
-      gliding: isGliding && latest.stage !== 'egg',
-      sledding: isSledding && latest.stage !== 'egg',
+      gliding: isGliding && latest.stage !== 'egg' && !opts.overrideTarget,
+      sledding: isSledding && latest.stage !== 'egg' && !opts.overrideTarget,
       crackLevel: getEggCrackLevel(latest.eggCarrySeconds),
-      auraColor: leaning.auraColor,
+      auraColor,
       reducedMotion: opts.reducedMotion,
       onScreen,
     });

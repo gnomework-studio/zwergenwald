@@ -161,6 +161,7 @@ export interface CompanionHost {
   getValleyBeaconCount(): number;
   persistDiscrete(reason: string): void;
   markDirtyForPeriodicSave(): void;
+  collectStamp?: (stampId: string, label: string) => boolean;
 }
 
 /**
@@ -485,6 +486,31 @@ export class CompanionManager {
     }
     if (!this.checkAndApplyEvolution(active)) {
       this.host.persistDiscrete('companion_growth_added');
+    }
+    return true;
+  }
+
+  completeMiniGame(
+    gameId: 'fetch' | 'berry_hunt' | 'echo_song' | 'hide_and_seek',
+    stampId: string,
+    stampLabel: string,
+    growthBonus = 28,
+  ): boolean {
+    const active = this.getActive();
+    if (!active || active.stage === 'egg') return false;
+
+    const st = this.host.getCompanionState();
+    st.miniGameCounts[gameId] = (st.miniGameCounts[gameId] ?? 0) + 1;
+
+    active.meters.fun = clamp100(active.meters.fun + 32);
+    active.meters.cozy = clamp100(active.meters.cozy + 12);
+    active.carePoints.sleek += 10;
+    active.growthPoints += growthBonus;
+
+    this.bus.emit('companionCareVisual', { kind: 'hearts' });
+    this.host.collectStamp?.(stampId, stampLabel);
+    if (!this.checkAndApplyEvolution(active)) {
+      this.host.persistDiscrete(`companion_minigame_${gameId}`);
     }
     return true;
   }
