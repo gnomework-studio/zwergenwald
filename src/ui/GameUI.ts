@@ -159,6 +159,9 @@ export class GameUI {
   private evolutionBannerTimer: number | null = null;
   private activePhotoFrame: PostcardFrame = 'tannheimer';
   private isTouchActive = false;
+  private toastFadeTimer: number | null = null;
+  private toastRemoveTimer: number | null = null;
+  private lastBaddieHits = 0;
   public isModalOpen = true;
 
   constructor(root: HTMLElement, input: InputManager, cb: UICallbacks) {
@@ -1136,10 +1139,17 @@ export class GameUI {
       ).join(' ');
       this.baddieBanner.textContent = this.isTouchActive
         ? `👹 ${status.name}! ${pips} • Hold ❄️ to aim`
-        : `👹 ${status.name} chasing! • Hits: ${pips} • Hold [F] to aim snowballs`;
+        : `👹 ${status.name} • Hits: ${pips} • Hold [F] to aim`;
       this.baddieBanner.classList.add('open');
+      if (status.hits > this.lastBaddieHits) {
+        this.baddieBanner.classList.remove('hit-pop');
+        void this.baddieBanner.offsetWidth;
+        this.baddieBanner.classList.add('hit-pop');
+      }
+      this.lastBaddieHits = status.hits;
     } else {
-      this.baddieBanner.classList.remove('open');
+      this.baddieBanner.classList.remove('open', 'hit-pop');
+      this.lastBaddieHits = 0;
     }
   }
 
@@ -1196,16 +1206,45 @@ export class GameUI {
     });
   }
 
-  showToast(message: string, duration = 3600): void {
-    const el = document.createElement('div');
-    el.className = 'toast-item';
+  showToast(message: string, duration = 2600): void {
+    if (this.toastFadeTimer !== null) {
+      window.clearTimeout(this.toastFadeTimer);
+      this.toastFadeTimer = null;
+    }
+    if (this.toastRemoveTimer !== null) {
+      window.clearTimeout(this.toastRemoveTimer);
+      this.toastRemoveTimer = null;
+    }
+
+    // Keep strictly 1 compact toast on screen so popups never pile up over gameplay
+    const clampedDuration = Math.max(1400, Math.min(duration, 3600));
+    let el = this.toastStack.firstElementChild as HTMLElement | null;
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'toast-item';
+      this.toastStack.appendChild(el);
+    } else {
+      while (this.toastStack.childElementCount > 1) {
+        this.toastStack.lastElementChild?.remove();
+      }
+      el.style.transition = '';
+      el.style.opacity = '1';
+      el.classList.remove('toast-item');
+      void el.offsetWidth;
+      el.classList.add('toast-item');
+    }
     el.textContent = message;
-    this.toastStack.appendChild(el);
-    window.setTimeout(() => {
+
+    this.toastFadeTimer = window.setTimeout(() => {
+      if (!el) return;
+      el.style.transition = 'opacity 0.25s ease';
       el.style.opacity = '0';
-      el.style.transition = 'opacity 0.28s ease';
-      window.setTimeout(() => el.remove(), 300);
-    }, duration);
+      this.toastRemoveTimer = window.setTimeout(() => {
+        el?.remove();
+        this.toastRemoveTimer = null;
+      }, 260);
+      this.toastFadeTimer = null;
+    }, clampedDuration);
   }
 
   openDialogue(lines: DialogueLine[], gnomeId = 'opa_wastl'): void {

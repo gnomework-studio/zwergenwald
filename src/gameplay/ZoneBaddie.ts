@@ -98,17 +98,13 @@ export class ZoneBaddie {
       bus.emit('sfx', { name: 'baddieScared' });
       bus.emit('baddieScared', { baddieId: this.config.id, name: this.config.name });
       bus.emit('toast', {
-        message: `${this.config.name} ran away yelling "${this.config.scareCry}" The trail is peaceful!`,
-        duration: 4200,
+        message: `❄️ ${this.config.name} ran away! "${this.config.scareCry}"`,
+        duration: 2600,
       });
     } else {
       this.mode = 'STUNNED';
       this.stunTimer = 0.65;
       bus.emit('sfx', { name: 'snowballHit', pitch: 0.85 + this.hits * 0.14 });
-      bus.emit('toast', {
-        message: `Snowball hit ${this.config.name}! (${this.hits}/${this.hitsToScare} hits to scare away)`,
-        duration: 2400,
-      });
     }
   }
 
@@ -198,10 +194,6 @@ export class ZoneBaddie {
       if (this.mode === 'PATROL' && distToPlayer < this.config.aggroRadius) {
         this.mode = 'CHASE';
         this.quirkTimer = 0.8;
-        bus.emit('toast', {
-          message: `${this.config.name} spotted you! Hold [F] to aim snowballs and scare them off!`,
-          duration: 3800,
-        });
       } else if (this.mode === 'CHASE' && distToPlayer > this.config.aggroRadius + 11) {
         this.mode = 'PATROL';
       }
@@ -289,8 +281,8 @@ export class ZoneBaddie {
           bus.emit('screenShake', { intensity: 0.38, duration: 0.22 });
           particles.emitSparkles(player.position.clone().add(new THREE.Vector3(0, 1, 0)), 0xffffff, 16);
           bus.emit('toast', {
-            message: `Boo! ${this.config.name} startled you! Hold [F] to aim snowballs & chase them off!`,
-            duration: 3200,
+            message: `Boo! ${this.config.name} startled you!`,
+            duration: 1800,
           });
         }
       } else {

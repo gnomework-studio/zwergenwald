@@ -291,23 +291,30 @@ describe('Snowball Aiming & Alpine Folklore Baddies', () => {
       terrain,
     );
 
+    const toasts: string[] = [];
+    bus.on('toast', ({ message }) => toasts.push(message));
+
     expect(baddie.mode).toBe('PATROL');
     const startZ = baddie.position.z;
     baddie.update(0.5, 1.0, player, terrain, bus, particles, false);
     expect(baddie.mode).toBe('CHASE');
     expect(baddie.position.z).toBeGreaterThan(startZ);
+    expect(toasts.length).toBe(0);
 
     baddie.onSnowballHit(bus, particles);
     expect(baddie.hits).toBe(1);
     expect(baddie.mode).toBe('STUNNED');
+    expect(toasts.length).toBe(0);
 
     baddie.onSnowballHit(bus, particles);
     expect(baddie.hits).toBe(2);
     expect(baddie.mode).toBe('STUNNED');
+    expect(toasts.length).toBe(0);
 
     baddie.onSnowballHit(bus, particles);
     expect(baddie.hits).toBe(3);
     expect(baddie.mode).toBe('FLEEING');
+    expect(toasts.length).toBe(1);
 
     for (let i = 0; i < 6; i++) {
       baddie.update(0.5, 2 + i * 0.5, player, terrain, bus, particles, false);

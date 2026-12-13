@@ -105,13 +105,9 @@ export class QuestManager {
     return true;
   }
 
-  markBaddieScared(baddieId: string, name: string): boolean {
+  markBaddieScared(baddieId: string, _name: string): boolean {
     if (this.state.scaredBaddies.includes(baddieId)) return false;
     this.state.scaredBaddies.push(baddieId);
-    this.bus.emit('toast', {
-      message: `Scrapbook Updated: ${name} scared off! Check 📖 Wardrobe for unlocks!`,
-      duration: 4200,
-    });
     this.persist('baddie_scared');
     return true;
   }
