@@ -7,7 +7,7 @@ import type { ParticleSystem } from '../rendering/SnowTrailSystem';
 import type { SnowballTarget } from './SnowballSystem';
 import { lerpAngle } from './PlayerController';
 
-export type BaddieMode = 'PATROL' | 'CHASE' | 'STUNNED' | 'FLEEING' | 'SCARED_AWAY';
+export type BaddieMode = 'PATROL' | 'CHASE' | 'STUNNED' | 'DANCING' | 'FLEEING' | 'SCARED_AWAY';
 
 export interface ZoneBaddieConfig {
   id: string;
@@ -36,6 +36,8 @@ export interface BaddieHudState {
  * - snow_goblin: playful zig-zagging chase weave
  * - berggeist: periodic snow-shaking ground thump
  * - schneesturm: gentle crosswind snow gusts atop Neunerköpfle
+ * - toy_gremlin: bouncy wind-up zig-zag dash at Schattwald
+ * - ice_sprite: shimmering frosty hops at Füssener Jöchle
  */
 export class ZoneBaddie {
   public readonly config: ZoneBaddieConfig;
@@ -50,6 +52,7 @@ export class ZoneBaddie {
   private readonly home: THREE.Vector3;
   private patrolAngle = 0;
   private stunTimer = 0;
+  private danceTimer = 0;
   private flashTimer = 0;
   private fleeTimer = 0;
   private respawnTimer = 0;
@@ -83,6 +86,19 @@ export class ZoneBaddie {
     };
   }
 
+  onAlpenhornDance(origin: THREE.Vector3, bus: EventBus, particles: ParticleSystem): boolean {
+    if (this.mode === 'SCARED_AWAY' || this.mode === 'FLEEING') return false;
+    if (origin.distanceTo(this.position) > 16.5) return false;
+    this.mode = 'DANCING';
+    this.danceTimer = 3.5;
+    particles.emitSparkles(this.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xffe066, 18);
+    bus.emit('toast', {
+      message: `🎺 ${this.config.name} stopped to do an Alpine jig!`,
+      duration: 2200,
+    });
+    return true;
+  }
+
   onSnowballHit(bus: EventBus, particles: ParticleSystem): void {
     if (this.mode === 'SCARED_AWAY' || this.mode === 'FLEEING') return;
 
@@ -110,7 +126,7 @@ export class ZoneBaddie {
 
   getHudState(): BaddieHudState {
     return {
-      active: this.mode === 'CHASE' || this.mode === 'STUNNED',
+      active: this.mode === 'CHASE' || this.mode === 'STUNNED' || this.mode === 'DANCING',
       name: this.config.name,
       hits: this.hits,
       hitsToScare: this.hitsToScare,
@@ -185,6 +201,11 @@ export class ZoneBaddie {
         this.mode = 'SCARED_AWAY';
         this.respawnTimer = 45;
       }
+    } else if (this.mode === 'DANCING') {
+      this.danceTimer -= dt;
+      if (this.danceTimer <= 0) {
+        this.mode = 'CHASE';
+      }
     } else if (this.mode === 'STUNNED') {
       this.stunTimer -= dt;
       if (this.stunTimer <= 0) {
@@ -203,8 +224,11 @@ export class ZoneBaddie {
           let nx = toPlayerX / distToPlayer;
           let nz = toPlayerZ / distToPlayer;
 
-          // Schnee-Kobold signature quirk: playful zig-zag weave while chasing!
-          if (this.config.kind === 'snow_goblin' && distToPlayer > 3.5) {
+          // Schnee-Kobold & Spielzeug-Kobold playful zig-zag weave while chasing!
+          if (
+            (this.config.kind === 'snow_goblin' || this.config.kind === 'toy_gremlin') &&
+            distToPlayer > 3.5
+          ) {
             const weave = Math.sin(time * 4.2) * 0.58;
             const perpX = -nz;
             const perpZ = nx;

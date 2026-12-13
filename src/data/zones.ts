@@ -8,6 +8,8 @@ export const ZONE_ORDER: ZoneId[] = [
   'tannheim',
   'vilsalpsee',
   'neunerkoepfle',
+  'graen_alm',
+  'schattwald',
 ];
 
 export const ZONES: Record<ZoneId, ZoneMeta> = {
@@ -60,5 +62,45 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
     spawn: [0, 38],
     size: 148,
     beaconGnomeHint: 'Bonus Summit: Ride the gondola & sign the giant Gipfelbuch',
+  },
+  graen_alm: {
+    id: 'graen_alm',
+    name: 'Grän Fairy-Tale Alm',
+    subtitle: 'Peaceful Pasture & Tyrolean Sennerei • Explorer Wing',
+    description:
+      'Snow-blanketed Alpine pastures, friendly snow-goats, a giant glowing Advent wreath, and Sennerin Frieda’s warm Sennerei dairy.',
+    spawn: [0, 30],
+    size: 132,
+    beaconGnomeHint: 'Ring 3 pasture cowbells & peek inside the Sennerei for a Silver-Feathered Egg!',
+  },
+  schattwald: {
+    id: 'schattwald',
+    name: 'Schattwald Covered Bridge',
+    subtitle: 'Historic Timber Bridge & Toymaker’s Workshop • Explorer Wing',
+    description:
+      'A snow-roofed wooden Alpine bridge over a twinkling frozen creek, glowing snow-globes, and Meister Kaspar’s Toymaker Workshop.',
+    spawn: [0, 30],
+    size: 134,
+    beaconGnomeHint: 'Visit Meister Kaspar’s Workshop for the 🎺 Brass Alpenhorn & gather 3 wind-up stars!',
+  },
+  fuessener_joechle: {
+    id: 'fuessener_joechle',
+    name: 'Füssener Jöchle Ice Cave',
+    subtitle: 'High Panoramic Ridge & Crystal Cavern • Explorer Wing',
+    description:
+      'High-altitude snowy slopes, sweeping sled lines, and a shimmering turquoise crystal cave that echoes with Alpenhorn music.',
+    spawn: [0, 34],
+    size: 144,
+    beaconGnomeHint: 'Harmonize the 3 glowing crystal arches inside the Ice Cave with your Alpenhorn!',
+  },
+  gimpelhaus: {
+    id: 'gimpelhaus',
+    name: 'Gimpelhaus Observatory',
+    subtitle: 'Starlight Mountain Hut & Aurora Sky-Bridge • Explorer Wing',
+    description:
+      'A serene alpine refuge beneath the dramatic Gimpel spires with a spinning brass telescope and starry Christmas constellations.',
+    spawn: [0, 32],
+    size: 138,
+    beaconGnomeHint: 'Illuminate 3 Christmas constellations across the sky with your Alpenhorn!',
   },
 };

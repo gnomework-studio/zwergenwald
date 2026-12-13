@@ -58,6 +58,18 @@ export const TRAIL_STAMPS: readonly TrailStampDef[] = [
     name: 'Golden Gipfelbuch Summit Stamp',
     subtitle: 'Signed inside the giant wooden summit book atop Neunerköpfle',
   },
+  {
+    id: 'stamp_graen_alm',
+    zone: 'graen_alm',
+    name: 'Grän Alm Cowbell Stamp',
+    subtitle: 'Carved wooden post overlooking the snowy Grän pasture',
+  },
+  {
+    id: 'stamp_schattwald',
+    zone: 'schattwald',
+    name: 'Schattwald Covered Bridge Stamp',
+    subtitle: 'Carved wooden post beside the historic snow-roofed timber bridge',
+  },
 ];
 
 export interface CompanionStampDef {
@@ -100,6 +112,7 @@ export const BADDIE_REGISTRY: readonly { id: string; name: string; zone: ZoneId 
   { id: 'th_snow_goblin', name: 'Schnee-Kobold', zone: 'tannheim' },
   { id: 'vs_eis_riese', name: 'Eis-Riese', zone: 'vilsalpsee' },
   { id: 'nk_schneesturm', name: 'Schneesturm-Geist', zone: 'neunerkoepfle' },
+  { id: 'sw_toy_gremlin', name: 'Spielzeug-Kobold', zone: 'schattwald' },
 ];
 
 export const HAT_CATALOG: readonly CosmeticItem<HatStyle>[] = [

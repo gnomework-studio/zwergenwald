@@ -10,7 +10,7 @@ export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): Dialogue
   const canGetNextEgg =
     valleyLit >= 1 &&
     state.companions.owned.length > 0 &&
-    state.companions.owned.length < 4 &&
+    state.companions.owned.length < 6 &&
     state.companions.owned.every((c) => c.stage === 'grown');
 
   if (gnomeId === 'opa_wastl' && (canGetFirstEgg || canGetNextEgg)) {
@@ -28,6 +28,23 @@ export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): Dialogue
         speaker: 'Opa Wastl',
         text: 'Carry it with you on your snowy adventures for a few minutes and keep it cozy by your lantern—tap the 🐾 paw button anytime to care for your new forest friend!',
         onEnterAction: 'give_companion_egg',
+      },
+    ];
+  }
+
+  if (gnomeId === 'kaspar' && !state.unlockedItems.alpenhorn) {
+    return [
+      {
+        id: 'start',
+        speaker: 'Meister Kaspar',
+        text: 'Griaß di at Schattwald Covered Bridge, Seppi! A cheeky wind-up Spielzeug-Kobold scattered 3 of my glowing Wind-Up Stars across the creek!',
+        nextId: 'gift_horn',
+      },
+      {
+        id: 'gift_horn',
+        speaker: 'Meister Kaspar',
+        text: 'Here—take my handcrafted golden Brass Alpenhorn! Tap 🎺 Horn (or press [H]) to send musical echoes that make pets & snow-goats dance, pause baddies in a goofy jig, and call runaway stars!',
+        onEnterAction: 'unlock_alpenhorn',
       },
     ];
   }
@@ -456,6 +473,64 @@ export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): Dialogue
       ];
     }
 
+    case 'frieda': {
+      const hasWolp = state.companions.owned.some((c) => c.species === 'wolpertinger');
+      return [
+        {
+          id: 'start',
+          speaker: 'Sennerin Frieda',
+          text: hasWolp
+            ? 'Griaß di, Seppi! Your little Wolpertinger looks so happy fluttering around Grän Fairy-Tale Alm! Step inside my Sennerei anytime for warm cocoa!'
+            : 'Griaß di at Grän Fairy-Tale Alm, Seppi! Look right inside my cozy wooden Sennerei dairy behind me—I found a shimmering Silver-Feathered Wolpertinger Egg nestled in the warm hay!',
+          nextId: 'bells',
+        },
+        {
+          id: 'bells',
+          speaker: 'Sennerin Frieda',
+          text: 'And if you ring all 3 golden pasture cowbells (or blow a Brass Alpenhorn near them!), our giant Advent Wreath Beacon will shine across the snowy pasture!',
+        },
+      ];
+    }
+
+    case 'bubi': {
+      return [
+        {
+          id: 'start',
+          speaker: 'Bubi the Herder',
+          text: 'Servus, Seppi! My snow-goats love peaceful Grän Alm—no cheeky Krampus or Kobolds up here! If you have Meister Kaspar’s Brass Alpenhorn, give it a toot and watch the goats dance!',
+        },
+      ];
+    }
+
+    case 'kaspar': {
+      if (state.litBeacons.includes('schattwald')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Meister Kaspar',
+            text: 'Wunderbar! All 3 Wind-Up Stars are safely twinkling again and the Schattwald Beacon glows over our covered bridge! Step inside my Workshop anytime for hot cocoa.',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Meister Kaspar',
+          text: 'Try your new Brass Alpenhorn [H] (or 🎺 Horn) near that cheeky Spielzeug-Kobold to make it dance, and round up my 3 glowing Wind-Up Stars across the covered bridge!',
+        },
+      ];
+    }
+
+    case 'mina': {
+      return [
+        {
+          id: 'start',
+          speaker: 'Mina',
+          text: 'Griaß di, Seppi! Isn’t Schattwald’s snow-roofed covered bridge magical with all the Christmas lanterns? Check beside the bridge for our carved Trail Stamp post too!',
+        },
+      ];
+    }
+
     default:
       return [
         {
@@ -492,6 +567,22 @@ function buildPostFinaleDialogue(gnomeId: string): DialogueLine[] {
     anni_cloud: [
       'Anni the Cloud-Watcher',
       'From up here on Neunerköpfle you can see the Great Valley Tree twinkling all the way across North Tyrol!',
+    ],
+    frieda: [
+      'Sennerin Frieda',
+      'Frohe Weihnachten from Grän Fairy-Tale Alm! Don’t forget to peek inside my Sennerei for warm cocoa and the Silver-Feathered Wolpertinger Egg!',
+    ],
+    bubi: [
+      'Bubi the Herder',
+      'My snow-goats are humming along to the Christmas chimes—give your Brass Alpenhorn a toot for them!',
+    ],
+    kaspar: [
+      'Meister Kaspar',
+      'Frohe Weihnachten from Schattwald’s Toymaker Workshop! Keep playing that golden Brass Alpenhorn across the valley!',
+    ],
+    mina: [
+      'Mina',
+      'Every lantern along Schattwald Covered Bridge is glowing extra bright tonight!',
     ],
   };
   const [speaker, text] = quips[gnomeId] ?? [

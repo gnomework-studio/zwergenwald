@@ -36,6 +36,7 @@ export interface ZoneInstance {
   startMiniGame?: (id: string) => void;
   onBellInput?: (bellIndex: number) => void;
   onBellControl?: (cmd: 'replay' | 'close') => void;
+  onAlpenhornBlow?: (origin: THREE.Vector3) => void;
   refreshState: () => void;
   update: (dt: number, time: number, player: PlayerController, input: InputSnapshot) => void;
   dispose: () => void;

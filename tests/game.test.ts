@@ -12,16 +12,19 @@ import { EventBus } from '../src/core/EventBus';
 import { QuestManager } from '../src/gameplay/QuestManager';
 import {
   EGG_HATCH_SECONDS,
+  getActivePassivePerk,
   getCompanionLeaning,
   getCompanionMood,
   GROWTH_BABY_TO_YOUNG,
   GROWTH_YOUNG_TO_GROWN,
+  MAX_COMPANIONS,
   resolveCareStyle,
   resolveEvolutionElement,
   sanitizeCompanionName,
 } from '../src/gameplay/CompanionManager';
 import { COMPANION_FORMS } from '../src/data/companions';
 import { createCompanionRig } from '../src/assets/builders/CompanionMesh';
+import { AlpenhornSystem } from '../src/gameplay/AlpenhornSystem';
 import { FetchLogic } from '../src/gameplay/minigames/FetchLogic';
 import { BerryHuntLogic } from '../src/gameplay/minigames/BerryHuntLogic';
 import { ECHO_SONG_ROUNDS, EchoSongLogic } from '../src/gameplay/minigames/EchoSongLogic';
@@ -190,8 +193,8 @@ describe('BellChimesLogic & Dialogues', () => {
     expect(logic.active).toBe(false);
   });
 
-  it('defines all 14 gnomes across 5 zones with contextual dialogues & SVG portraits', () => {
-    expect(GNOMES.length).toBe(14);
+  it('defines all 18 gnomes across Phase A zones with contextual dialogues & SVG portraits', () => {
+    expect(GNOMES.length).toBe(18);
     const state = createFreshSave();
     const wastlStart = buildGnomeDialogue('opa_wastl', state);
     expect(wastlStart.some((l) => l.onEnterAction === 'unlock_lantern')).toBe(true);
@@ -210,7 +213,7 @@ describe('BellChimesLogic & Dialogues', () => {
 });
 
 describe('v2.0 Migration, Scrapbook, Wardrobe & Neunerköpfle Gipfelbuch', () => {
-  it('migrates legacy v1 saves cleanly to v2 without losing progress', () => {
+  it('migrates legacy v1 saves cleanly to latest v4 without losing progress', () => {
     const legacyV1 = {
       version: 1,
       currentZone: 'tannheim',
@@ -220,10 +223,11 @@ describe('v2.0 Migration, Scrapbook, Wardrobe & Neunerköpfle Gipfelbuch', () =>
       trailSignThawed: true,
     };
     const migrated = migrateSave(legacyV1);
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(4);
     expect(migrated.currentZone).toBe('tannheim');
     expect(migrated.litBeacons).toEqual(['zwergenwald', 'haldensee']);
     expect(migrated.unlockedItems.sled).toBe(true);
+    expect(migrated.unlockedItems.alpenhorn).toBe(false);
     expect(migrated.equippedHat).toBe('classic');
     expect(migrated.equippedScarf).toBe('gold');
     expect(migrated.stamps).toEqual([]);
@@ -386,7 +390,7 @@ describe('Waldfreund Phase 1: Save v3, Migration, Evolution, Care & CompanionMes
     };
 
     const migrated = migrateSave(realisticV2Fixture);
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(4);
     expect(migrated.currentZone).toBe('neunerkoepfle');
     expect(migrated.litBeacons).toEqual(realisticV2Fixture.litBeacons);
     expect(migrated.foundGnomes).toEqual(realisticV2Fixture.foundGnomes);
@@ -400,7 +404,10 @@ describe('Waldfreund Phase 1: Save v3, Migration, Evolution, Care & CompanionMes
     expect(migrated.equippedHat).toBe('golden_star');
     expect(migrated.equippedScarf).toBe('frost_ice');
     expect(migrated.gipfelbuchSigned).toBe(true);
-    expect(migrated.unlockedItems).toEqual(realisticV2Fixture.unlockedItems);
+    expect(migrated.unlockedItems).toEqual({
+      ...realisticV2Fixture.unlockedItems,
+      alpenhorn: false,
+    });
     expect(migrated.trailSignThawed).toBe(true);
     expect(migrated.finaleCompleted).toBe(true);
     expect(migrated.playtimeSeconds).toBe(2480.5);
@@ -549,8 +556,8 @@ describe('Waldfreund Phase 1: Save v3, Migration, Evolution, Care & CompanionMes
     expect(baby.formId).toBe('grown_frost_sleek');
   });
 
-  it('builds procedural low-poly CompanionMesh rigs for all 20 forms cleanly in headless Node', () => {
-    expect(COMPANION_FORMS.length).toBe(20);
+  it('builds procedural low-poly CompanionMesh rigs for all 28 forms cleanly in headless Node', () => {
+    expect(COMPANION_FORMS.length).toBe(28);
     for (const form of COMPANION_FORMS) {
       const rig = createCompanionRig(form);
       expect(rig.formId).toBe(form.id);
@@ -729,9 +736,9 @@ describe('Waldfreund Phase 3: Accessories, Field Guide, Cottage Companions & Gro
     const crownItem = COMPANION_ACCESSORY_CATALOG.find((a) => a.id === 'edelweiss_crown')!;
     expect(crownItem.isUnlocked(qm.getState())).toBe(true);
 
-    // Build every Grown form and cycle all accessories + player scarf colors cleanly
+    // Build every Grown form (12 Tatzelwurm + 6 Wolpertinger = 18) and cycle all accessories cleanly
     const grownForms = COMPANION_FORMS.filter((f) => f.stage === 'grown');
-    expect(grownForms.length).toBe(12);
+    expect(grownForms.length).toBe(18);
     const accessories: CompanionAccessoryId[] = [
       'none',
       'tyrolean_hat',
@@ -766,14 +773,15 @@ describe('Waldfreund Phase 3: Accessories, Field Guide, Cottage Companions & Gro
     }
   });
 
-  it('allows raising up to 4 companions via Opa Wastl, displays resting friends at the cottage, and swaps active follower', () => {
+  it('allows raising up to 6 companions, displays up to 5 resting friends at the cottage, and swaps active follower', () => {
+    expect(MAX_COMPANIONS).toBe(6);
     const bus = new EventBus();
     const qm = new QuestManager(new SaveManager(new MemoryStorage()), bus);
     qm.thawTrailSign();
 
-    // Raise 3 Grown companions + receive a 4th egg (max 4)
-    const elements = ['forest', 'frost', 'sky'] as const;
-    for (let i = 0; i < 3; i++) {
+    // Raise 5 Grown companions + receive a 6th egg (max 6)
+    const elements = ['forest', 'frost', 'sky', 'water', 'cozy'] as const;
+    for (let i = 0; i < 5; i++) {
       expect(qm.companions.canReceiveEggFromOpa()).toBe(true);
       const opaLines = buildGnomeDialogue('opa_wastl', qm.getState());
       expect(opaLines.some((l) => l.onEnterAction === 'give_companion_egg')).toBe(true);
@@ -787,19 +795,19 @@ describe('Waldfreund Phase 3: Accessories, Field Guide, Cottage Companions & Gro
       qm.companions.forceEvolveActive(); // Grown
     }
 
-    // 4th egg allowed, then capped at 4
+    // 6th egg allowed, then capped at 6
     expect(qm.companions.canReceiveEggFromOpa()).toBe(true);
-    const fourth = qm.companions.giveEgg();
-    expect(fourth).not.toBeNull();
+    const sixth = qm.companions.giveEgg();
+    expect(sixth).not.toBeNull();
     qm.companions.hatchActiveEgg();
-    qm.companions.renameActive('Friend4');
+    qm.companions.renameActive('Friend6');
     qm.companions.forceEvolveActive();
     qm.companions.forceEvolveActive();
-    expect(qm.getState().companions.owned.length).toBe(4);
+    expect(qm.getState().companions.owned.length).toBe(6);
     expect(qm.companions.canReceiveEggFromOpa()).toBe(false);
     expect(qm.companions.giveEgg()).toBeNull();
 
-    // CottageCompanions displays the 3 non-active friends and swaps when interacted
+    // CottageCompanions displays the 5 non-active friends and swaps when interacted
     const terrain = new HeightmapTerrain(
       120,
       () => 0,
@@ -807,8 +815,8 @@ describe('Waldfreund Phase 3: Accessories, Field Guide, Cottage Companions & Gro
     );
     const interactables: Interactable[] = [];
     const cottage = new CottageCompanions(terrain, qm, interactables);
-    expect(cottage.group.children.length).toBe(3);
-    expect(interactables.length).toBe(3);
+    expect(cottage.group.children.length).toBe(5);
+    expect(interactables.length).toBe(5);
 
     cottage.update(0.1, 1.5, new THREE.Vector3(-7, 0, 1));
     const firstRestingId = qm.companions.getCottageCompanions()[0].id;
@@ -818,12 +826,13 @@ describe('Waldfreund Phase 3: Accessories, Field Guide, Cottage Companions & Gro
 
     expect(qm.companions.getActive()!.id).toBe(firstRestingId);
     cottage.refresh();
-    expect(cottage.group.children.length).toBe(3);
+    expect(cottage.group.children.length).toBe(5);
     cottage.dispose();
     expect(interactables.length).toBe(0);
   });
 
-  it('renders offline SVG portraits and silhouettes for all 20 Waldfreund Field Guide forms', () => {
+  it('renders offline SVG portraits and silhouettes for all 28 Waldfreund Field Guide forms', () => {
+    expect(COMPANION_FORMS.length).toBe(28);
     for (const form of COMPANION_FORMS) {
       const discoveredSvg = renderCompanionFormSvg(form, true);
       const silhouetteSvg = renderCompanionFormSvg(form, false);
@@ -831,6 +840,196 @@ describe('Waldfreund Phase 3: Accessories, Field Guide, Cottage Companions & Gro
       expect(silhouetteSvg).toContain('<svg');
       expect(silhouetteSvg).toContain('?');
     }
+  });
+});
+
+describe('Expansion v4 Phase A: Save v4, Wolpertinger, Cozy Perks, Brass Alpenhorn & New Zones', () => {
+  it('migrates a v3 Waldfreund save cleanly to v4, defaulting legacy companions to tatzelwurm and alpenhorn to false', () => {
+    const legacyV3 = {
+      version: 3,
+      currentZone: 'zwergenwald',
+      litBeacons: ['zwergenwald', 'haldensee'],
+      foundGnomes: ['opa_wastl', 'berti'],
+      unlockedItems: { lantern: true, sled: true, lebkuchenGift: false, starFlame: false },
+      trailSignThawed: true,
+      companions: {
+        activeId: 'wf_1',
+        owned: [
+          {
+            id: 'wf_1',
+            name: 'Wuschel',
+            stage: 'young',
+            formId: 'young_frost',
+            element: 'frost',
+            careStyle: null,
+            growthPoints: 140,
+            carrySeconds: 200,
+            meters: { hunger: 85, energy: 90, fun: 80, cozy: 88 },
+            affinities: { forest: 10, frost: 35, water: 0, sky: 0, cozy: 5 },
+            carePoints: { fluffy: 12, sleek: 8 },
+            accessory: 'tyrolean_hat',
+            hatchedAtPlaytime: 210,
+          },
+        ],
+        discoveredForms: ['egg', 'baby_tatzelwurm', 'young_frost'],
+        unlockedAccessories: ['none', 'tyrolean_hat'],
+        miniGameCounts: { fetch: 1, berry_hunt: 0, echo_song: 0, hide_and_seek: 0 },
+      },
+    };
+
+    const migrated = migrateSave(legacyV3);
+    expect(migrated.version).toBe(4);
+    expect(migrated.unlockedItems.alpenhorn).toBe(false);
+    expect(migrated.companions.owned.length).toBe(1);
+    expect(migrated.companions.owned[0].species).toBe('tatzelwurm');
+    expect(migrated.companions.owned[0].formId).toBe('young_frost');
+    expect(migrated.companions.owned[0].accessory).toBe('tyrolean_hat');
+    expect(migrated.companions.discoveredForms).toEqual(['egg', 'baby_tatzelwurm', 'young_frost']);
+  });
+
+  it('supports Wolpertinger adoption, hatching, elemental evolution, and cozy passive perks in PlayerController', () => {
+    const bus = new EventBus();
+    const qm = new QuestManager(new SaveManager(new MemoryStorage()), bus);
+    qm.thawTrailSign();
+
+    // No companion -> no perk
+    expect(getActivePassivePerk(qm.companions.getActive())).toBe('none');
+
+    // Adopt Silver-Feathered Wolpertinger Egg from Grän Sennerei
+    expect(qm.companions.canClaimWolpertingerEgg()).toBe(true);
+    const wolp = qm.companions.giveEgg('wolpertinger');
+    expect(wolp).not.toBeNull();
+    expect(wolp!.species).toBe('wolpertinger');
+    expect(wolp!.formId).toBe('wolp_egg');
+    expect(getActivePassivePerk(qm.companions.getActive())).toBe('none'); // Egg doesn't grant perk yet
+
+    // Hatch Wolpertinger -> grants flutter_jump perk
+    qm.companions.hatchActiveEgg();
+    expect(wolp!.stage).toBe('baby');
+    expect(wolp!.formId).toBe('wolp_baby');
+    expect(getActivePassivePerk(qm.companions.getActive())).toBe('flutter_jump');
+    expect(qm.companions.canClaimWolpertingerEgg()).toBe(false); // One Wolpertinger egg at a time while growing
+
+    // Evolve Wolpertinger to frost elemental form
+    qm.companions.debugSetElementAffinity('frost');
+    qm.companions.addGrowthPoints(GROWTH_BABY_TO_YOUNG);
+    expect(wolp!.stage).toBe('grown');
+    expect(wolp!.element).toBe('frost');
+    expect(wolp!.formId).toBe('wolp_frost');
+
+    // Hatch a Tatzelwurm too -> grants pocket_warmer perk
+    const tatz = qm.companions.giveEgg('tatzelwurm');
+    expect(tatz).not.toBeNull();
+    qm.companions.hatchActiveEgg();
+    expect(getActivePassivePerk(qm.companions.getActive())).toBe('pocket_warmer');
+
+    // Compare PlayerController jump velocity with flutter_jump vs none
+    const terrain = new HeightmapTerrain(80, () => 0, () => 'snow');
+    const world = new CollisionWorld(40);
+    const zeroInput = {
+      moveX: 0,
+      moveZ: 0,
+      jumpHeld: true,
+      jumpPressed: true,
+      interactPressed: false,
+      sledPressed: false,
+      lanternPressed: false,
+      alpenhornPressed: false,
+      snowballPressed: false,
+      aimHeld: false,
+      aimReleased: false,
+      aimMouseDeltaX: 0,
+      aimMouseDeltaY: 0,
+      mouseNdcX: 0,
+      mouseNdcY: 0,
+      mouseAimMoved: false,
+      pausePressed: false,
+      cameraYawDelta: 0,
+      bellKey: 0,
+    };
+
+    const normalPlayer = new PlayerController();
+    normalPlayer.resetTo(0, 0, terrain, 0);
+    normalPlayer.companionPerk = 'none';
+    normalPlayer.update(1 / 60, zeroInput, 0, terrain, world, false);
+    const normalJumpVy = normalPlayer.velocity.y;
+    expect(normalJumpVy).toBeGreaterThan(0);
+
+    const flutterPlayer = new PlayerController();
+    flutterPlayer.resetTo(0, 0, terrain, 0);
+    flutterPlayer.companionPerk = 'flutter_jump';
+    flutterPlayer.update(1 / 60, zeroInput, 0, terrain, world, false);
+    expect(flutterPlayer.velocity.y).toBeGreaterThan(normalJumpVy);
+
+    // Compare Tatzelwurm pocket_warmer glide stamina drain vs none
+    const glideInput = { ...zeroInput, jumpPressed: false, jumpHeld: true };
+    const normalGlider = new PlayerController();
+    normalGlider.resetTo(0, 0, terrain, 0);
+    normalGlider.position.y = 10;
+    normalGlider.grounded = false;
+    normalGlider.velocity.y = -2;
+    normalGlider.companionPerk = 'none';
+    normalGlider.update(0.5, glideInput, 0, terrain, world, false);
+
+    const warmGlider = new PlayerController();
+    warmGlider.resetTo(0, 0, terrain, 0);
+    warmGlider.position.y = 10;
+    warmGlider.grounded = false;
+    warmGlider.velocity.y = -2;
+    warmGlider.companionPerk = 'pocket_warmer';
+    warmGlider.update(0.5, glideInput, 0, terrain, world, false);
+    expect(warmGlider.stamina).toBeGreaterThan(normalGlider.stamina);
+  });
+
+  it('plays Brass Alpenhorn sound rings with cooldown, makes Spielzeug-Kobold dance, and wires Kaspar/Frieda dialogues', () => {
+    const bus = new EventBus();
+    const particles = new ParticleSystem();
+    const horn = new AlpenhornSystem();
+
+    let blownEvents = 0;
+    bus.on('alpenhornBlown', () => {
+      blownEvents++;
+    });
+
+    expect(horn.blow(new THREE.Vector3(0, 0, 0), bus, particles)).toBe(true);
+    expect(blownEvents).toBe(1);
+    expect(horn.canBlow()).toBe(false);
+    // Cooldown prevents instant spam
+    expect(horn.blow(new THREE.Vector3(0, 0, 0), bus, particles)).toBe(false);
+    horn.update(1.6);
+    expect(horn.canBlow()).toBe(true);
+
+    // Spielzeug-Kobold enters DANCING mode when Alpenhorn sounds nearby
+    const terrain = new HeightmapTerrain(80, () => 0, () => 'snow');
+    const gremlin = new ZoneBaddie(
+      {
+        id: 'sw_toy_gremlin',
+        kind: 'toy_gremlin',
+        name: 'Spielzeug-Kobold',
+        home: [0, -6],
+        patrolRadius: 3,
+        aggroRadius: 15,
+        chaseSpeed: 2.5,
+        hitsToScare: 3,
+        scareCry: 'Kling-klang!',
+      },
+      terrain,
+    );
+    expect(gremlin.onAlpenhornDance(new THREE.Vector3(0, 0, 0), bus, particles)).toBe(true);
+    expect(gremlin.mode).toBe('DANCING');
+
+    // Kaspar grants unlock_alpenhorn both before and after finale; Frieda, Bubi & Mina have dialogues
+    const state = createFreshSave();
+    const kasparBefore = buildGnomeDialogue('kaspar', state);
+    expect(kasparBefore.some((l) => l.onEnterAction === 'unlock_alpenhorn')).toBe(true);
+
+    state.finaleCompleted = true;
+    const kasparAfterFinale = buildGnomeDialogue('kaspar', state);
+    expect(kasparAfterFinale.some((l) => l.onEnterAction === 'unlock_alpenhorn')).toBe(true);
+
+    expect(buildGnomeDialogue('frieda', state).length).toBeGreaterThan(0);
+    expect(buildGnomeDialogue('bubi', state).length).toBeGreaterThan(0);
+    expect(buildGnomeDialogue('mina', state).length).toBeGreaterThan(0);
   });
 });
 

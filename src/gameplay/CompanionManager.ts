@@ -6,6 +6,7 @@ import type {
   CompanionFoodId,
   CompanionRecord,
   CompanionSaveState,
+  CompanionSpecies,
   CompanionZoneAffinity,
   ZoneId,
 } from '../types';
@@ -25,7 +26,14 @@ import type { EventBus } from '../core/EventBus';
 export const EGG_HATCH_SECONDS = 180; // ~3 minutes of active carry time
 export const GROWTH_BABY_TO_YOUNG = 120; // ~20-25 min of active play + care
 export const GROWTH_YOUNG_TO_GROWN = 240; // ~25-30 min more to Grown
-export const MAX_COMPANIONS = 4;
+export const MAX_COMPANIONS = 6;
+
+export function getActivePassivePerk(
+  rec: Readonly<CompanionRecord> | null,
+): 'none' | 'pocket_warmer' | 'flutter_jump' {
+  if (!rec || rec.stage === 'egg') return 'none';
+  return rec.species === 'wolpertinger' ? 'flutter_jump' : 'pocket_warmer';
+}
 
 export interface CompanionLeaningInfo {
   targetElement: CompanionElement;
@@ -248,16 +256,26 @@ export class CompanionManager {
     return st.owned.every((c) => c.stage === 'grown');
   }
 
-  giveEgg(): CompanionRecord | null {
+  canClaimWolpertingerEgg(): boolean {
+    const st = this.host.getCompanionState();
+    if (st.owned.length >= MAX_COMPANIONS) return false;
+    if (!st.owned.some((c) => c.species === 'wolpertinger')) return true;
+    return st.owned.every((c) => c.stage === 'grown');
+  }
+
+  giveEgg(species: CompanionSpecies = 'tatzelwurm'): CompanionRecord | null {
     const st = this.host.getCompanionState();
     if (st.owned.length >= MAX_COMPANIONS) return null;
 
     const index = st.eggsReceived + 1;
+    const isWolp = species === 'wolpertinger';
+    const eggFormId = isWolp ? 'wolp_egg' : 'egg';
     const rec: CompanionRecord = {
       id: `waldfreund_${index}_${Math.floor(this.host.getPlaytimeSeconds())}`,
-      name: 'Speckled Egg',
+      species,
+      name: isWolp ? 'Feathered Egg' : 'Speckled Egg',
       stage: 'egg',
-      formId: 'egg',
+      formId: eggFormId,
       element: null,
       careStyle: null,
       eggCarrySeconds: 0,
@@ -271,18 +289,39 @@ export class CompanionManager {
     st.owned.push(rec);
     st.activeId = rec.id;
     st.eggsReceived = index;
-    if (!st.discoveredForms.includes('egg')) {
-      st.discoveredForms.push('egg');
+    if (!st.discoveredForms.includes(eggFormId)) {
+      st.discoveredForms.push(eggFormId);
     }
 
     this.bus.emit('sfx', { name: 'collect' });
     this.bus.emit('companionEggReceived', { companionId: rec.id });
     this.bus.emit('toast', {
-      message: '🥚 Opa Wastl gave you a speckled egg! Carry it around in the snow to hatch it!',
-      duration: 5000,
+      message: isWolp
+        ? '🪶 Found a Silver-Feathered Wolpertinger Egg! Carry it in the snow to hatch it!'
+        : '🥚 Opa Wastl gave you a speckled egg! Carry it around in the snow to hatch it!',
+      duration: 3600,
     });
     this.host.persistDiscrete('companion_egg_received');
     return rec;
+  }
+
+  onAlpenhornHeard(): void {
+    const active = this.getActive();
+    if (!active) return;
+    if (active.stage === 'egg') {
+      active.eggCarrySeconds += 8;
+      if (active.eggCarrySeconds >= EGG_HATCH_SECONDS) {
+        this.hatchActiveEgg();
+        return;
+      }
+      this.bus.emit('companionCareVisual', { kind: 'hearts' });
+      this.host.markDirtyForPeriodicSave();
+      return;
+    }
+    this.nappingTimer = 0;
+    active.meters.fun = clamp100(active.meters.fun + 8);
+    this.bus.emit('companionCareVisual', { kind: 'hearts' });
+    this.host.markDirtyForPeriodicSave();
   }
 
   /**
@@ -319,9 +358,9 @@ export class CompanionManager {
         this.bus.emit('toast', {
           message:
             nextCrack === 1
-              ? '🥚 Wiggle! The speckled egg just gave a cozy little tap!'
-              : '🥚 Crack! Your speckled egg is almost ready to hatch!',
-          duration: 3800,
+              ? '🥚 Wiggle! Your egg just gave a cozy little tap!'
+              : '🥚 Crack! Your egg is almost ready to hatch!',
+          duration: 3000,
         });
       }
       if (active.eggCarrySeconds >= EGG_HATCH_SECONDS) {
@@ -374,16 +413,18 @@ export class CompanionManager {
     const active = this.getActive();
     if (!active || active.stage !== 'egg') return false;
 
+    const isWolp = active.species === 'wolpertinger';
+    const babyForm = isWolp ? 'wolp_baby' : 'baby_wurmchen';
     active.stage = 'baby';
-    active.formId = 'baby_wurmchen';
-    active.name = PRESET_COMPANION_NAMES[0];
+    active.formId = babyForm;
+    active.name = isWolp ? 'Wolpi' : PRESET_COMPANION_NAMES[0];
     active.eggCarrySeconds = EGG_HATCH_SECONDS;
     active.hatchedAtPlaytime = this.host.getPlaytimeSeconds();
     active.meters = { hunger: 85, energy: 90, fun: 90, cozy: 90 };
 
     const st = this.host.getCompanionState();
-    if (!st.discoveredForms.includes('baby_wurmchen')) {
-      st.discoveredForms.push('baby_wurmchen');
+    if (!st.discoveredForms.includes(babyForm)) {
+      st.discoveredForms.push(babyForm);
     }
     this.unlockAccessory('tyrolean_hat');
 
@@ -588,11 +629,23 @@ export class CompanionManager {
 
   private applyEvolution(rec: CompanionRecord): boolean {
     const fromStage = rec.stage;
-    if (rec.stage === 'baby') {
+    if (rec.species === 'wolpertinger') {
+      if (rec.stage === 'baby') {
+        const element = resolveEvolutionElement(rec.affinities);
+        rec.stage = 'grown';
+        rec.element = element;
+        rec.careStyle = null;
+        rec.formId = getFormIdForStage('grown', element, null, 'wolpertinger');
+        this.unlockAccessory('matching_scarf');
+        this.unlockAccessory('edelweiss_crown');
+      } else {
+        return false;
+      }
+    } else if (rec.stage === 'baby') {
       const element = resolveEvolutionElement(rec.affinities);
       rec.stage = 'young';
       rec.element = element;
-      rec.formId = getFormIdForStage('young', element, null);
+      rec.formId = getFormIdForStage('young', element, null, 'tatzelwurm');
       this.unlockAccessory('matching_scarf');
     } else if (rec.stage === 'young') {
       const element = rec.element ?? resolveEvolutionElement(rec.affinities);
@@ -600,7 +653,7 @@ export class CompanionManager {
       rec.stage = 'grown';
       rec.element = element;
       rec.careStyle = style;
-      rec.formId = getFormIdForStage('grown', element, style);
+      rec.formId = getFormIdForStage('grown', element, style, 'tatzelwurm');
       this.unlockAccessory('edelweiss_crown');
     } else {
       return false;
@@ -637,10 +690,15 @@ export class CompanionManager {
       active.affinities = { forest: 0, frost: 0, water: 0, sky: 0, cozy: 0 };
       active.affinities[target] = 40;
     }
-    if (active.stage === 'young') {
+    if (active.species === 'wolpertinger' && active.stage === 'grown') {
+      active.element = target;
+      active.formId = getFormIdForStage('grown', target, null, 'wolpertinger');
+      const st = this.host.getCompanionState();
+      if (!st.discoveredForms.includes(active.formId)) st.discoveredForms.push(active.formId);
+    } else if (active.stage === 'young') {
       // Allow re-previewing element while testing Young stage
       active.element = target;
-      active.formId = getFormIdForStage('young', target, null);
+      active.formId = getFormIdForStage('young', target, null, active.species);
       const st = this.host.getCompanionState();
       if (!st.discoveredForms.includes(active.formId)) st.discoveredForms.push(active.formId);
     }

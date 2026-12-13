@@ -1,6 +1,15 @@
 import type * as THREE from 'three';
 
-export type ZoneId = 'zwergenwald' | 'haldensee' | 'tannheim' | 'vilsalpsee' | 'neunerkoepfle';
+export type ZoneId =
+  | 'zwergenwald'
+  | 'haldensee'
+  | 'tannheim'
+  | 'vilsalpsee'
+  | 'neunerkoepfle'
+  | 'graen_alm'
+  | 'schattwald'
+  | 'fuessener_joechle'
+  | 'gimpelhaus';
 
 export type SurfaceType = 'snow' | 'ice' | 'path' | 'wood' | 'rock';
 
@@ -11,6 +20,8 @@ export type TouchMode = 'auto' | 'on' | 'off';
 export type HatStyle = 'classic' | 'krampus_horns' | 'edelweiss_baker' | 'golden_star';
 
 export type ScarfStyle = 'gold' | 'frost_ice' | 'holly_red';
+
+export type CompanionSpecies = 'tatzelwurm' | 'wolpertinger';
 
 export type CompanionStage = 'egg' | 'baby' | 'young' | 'grown';
 
@@ -52,6 +63,7 @@ export interface CompanionAffinities {
 
 export interface CompanionRecord {
   id: string;
+  species: CompanionSpecies;
   name: string;
   stage: CompanionStage;
   formId: string;
@@ -89,7 +101,7 @@ export interface GameSettings {
 }
 
 export interface SaveDataV1 {
-  version: 3;
+  version: 4;
   currentZone: ZoneId;
   litBeacons: ZoneId[];
   foundGnomes: string[];
@@ -108,6 +120,7 @@ export interface SaveDataV1 {
     sled: boolean;
     lebkuchenGift: boolean;
     starFlame: boolean;
+    alpenhorn: boolean;
   };
   trailSignThawed: boolean;
   finaleCompleted: boolean;
@@ -208,6 +221,7 @@ export interface InputSnapshot {
   interactPressed: boolean;
   sledPressed: boolean;
   lanternPressed: boolean;
+  alpenhornPressed: boolean;
   snowballPressed: boolean;
   aimHeld: boolean;
   aimReleased: boolean;

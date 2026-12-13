@@ -4,6 +4,7 @@ import type {
   CompanionElement,
   CompanionRecord,
   CompanionSaveState,
+  CompanionSpecies,
   CompanionStage,
   HatStyle,
   SaveDataV1,
@@ -20,9 +21,14 @@ const VALID_ZONES: ZoneId[] = [
   'tannheim',
   'vilsalpsee',
   'neunerkoepfle',
+  'graen_alm',
+  'schattwald',
+  'fuessener_joechle',
+  'gimpelhaus',
 ];
 const VALID_HATS: HatStyle[] = ['classic', 'krampus_horns', 'edelweiss_baker', 'golden_star'];
 const VALID_SCARVES: ScarfStyle[] = ['gold', 'frost_ice', 'holly_red'];
+const VALID_SPECIES: CompanionSpecies[] = ['tatzelwurm', 'wolpertinger'];
 const VALID_STAGES: CompanionStage[] = ['egg', 'baby', 'young', 'grown'];
 const VALID_ELEMENTS: CompanionElement[] = ['forest', 'frost', 'water', 'sky', 'cozy', 'aurora'];
 const VALID_CARE_STYLES: CompanionCareStyle[] = ['fluffy', 'sleek'];
@@ -47,7 +53,7 @@ export function createEmptyCompanionState(): CompanionSaveState {
 
 export function createFreshSave(): SaveDataV1 {
   return {
-    version: 3,
+    version: 4,
     currentZone: 'zwergenwald',
     litBeacons: [],
     foundGnomes: [],
@@ -66,6 +72,7 @@ export function createFreshSave(): SaveDataV1 {
       sled: false,
       lebkuchenGift: false,
       starFlame: false,
+      alpenhorn: false,
     },
     trailSignThawed: false,
     finaleCompleted: false,
@@ -88,6 +95,13 @@ function nonNegNum(v: unknown, fallback = 0): number {
 function sanitizeCompanionRecord(raw: unknown, idx: number): CompanionRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
+  const inferredWolp = typeof o.formId === 'string' && o.formId.startsWith('wolp_');
+  const species: CompanionSpecies =
+    typeof o.species === 'string' && VALID_SPECIES.includes(o.species as CompanionSpecies)
+      ? (o.species as CompanionSpecies)
+      : inferredWolp
+        ? 'wolpertinger'
+        : 'tatzelwurm';
   const stage: CompanionStage =
     typeof o.stage === 'string' && VALID_STAGES.includes(o.stage as CompanionStage)
       ? (o.stage as CompanionStage)
@@ -119,14 +133,24 @@ function sanitizeCompanionRecord(raw: unknown, idx: number): CompanionRecord | n
 
   const id = typeof o.id === 'string' && o.id.trim().length > 0 ? o.id : `waldfreund_${idx + 1}`;
   const rawName = typeof o.name === 'string' ? o.name.trim().slice(0, 14) : '';
-  const name = rawName.length > 0 ? rawName : stage === 'egg' ? 'Speckled Egg' : 'Wuschel';
+  const name =
+    rawName.length > 0
+      ? rawName
+      : stage === 'egg'
+        ? species === 'wolpertinger'
+          ? 'Feathered Egg'
+          : 'Speckled Egg'
+        : species === 'wolpertinger'
+          ? 'Wolpi'
+          : 'Wuschel';
   const formId =
     typeof o.formId === 'string' && o.formId.length > 0
       ? o.formId
-      : getFormIdForStage(stage, element, careStyle);
+      : getFormIdForStage(stage, element, careStyle, species);
 
   return {
     id,
+    species,
     name,
     stage,
     formId,
@@ -163,7 +187,7 @@ function sanitizeCompanionState(raw: unknown): CompanionSaveState {
 
   const owned: CompanionRecord[] = [];
   if (Array.isArray(o.owned)) {
-    for (let i = 0; i < o.owned.length && owned.length < 4; i++) {
+    for (let i = 0; i < o.owned.length && owned.length < 6; i++) {
       const rec = sanitizeCompanionRecord(o.owned[i], i);
       if (rec) owned.push(rec);
     }
@@ -212,7 +236,7 @@ function sanitizeCompanionState(raw: unknown): CompanionSaveState {
 }
 
 /**
- * Gracefully migrates any v1, v2, or partial/corrupt save snapshot into the v3 schema
+ * Gracefully migrates any v1, v2, v3, or partial/corrupt save snapshot into the v4 schema
  * without losing any beacons, gnomes, collectibles, wardrobe, or companion progress.
  */
 export function migrateSave(raw: unknown): SaveDataV1 {
@@ -247,7 +271,7 @@ export function migrateSave(raw: unknown): SaveDataV1 {
       : 'gold';
 
   return {
-    version: 3,
+    version: 4,
     currentZone: zone,
     litBeacons: zoneArray(obj.litBeacons),
     foundGnomes: strArray(obj.foundGnomes),
@@ -266,6 +290,7 @@ export function migrateSave(raw: unknown): SaveDataV1 {
       sled: Boolean(itemsObj.sled),
       lebkuchenGift: Boolean(itemsObj.lebkuchenGift),
       starFlame: Boolean(itemsObj.starFlame),
+      alpenhorn: Boolean(itemsObj.alpenhorn),
     },
     trailSignThawed: Boolean(obj.trailSignThawed),
     finaleCompleted: Boolean(obj.finaleCompleted),

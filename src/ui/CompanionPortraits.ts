@@ -23,16 +23,32 @@ export function renderCompanionFormSvg(
   const ringColor = discovered ? hex(form.accentColor) : '#466762';
   const uid = `cf-${form.id}-${discovered ? 'd' : 'u'}`;
 
+  const isWolp = form.species === 'wolpertinger';
+
   if (form.stage === 'egg') {
     const speckles = discovered
-      ? `
-        <circle cx="33" cy="34" r="3.4" fill="#2c7a66"/>
-        <circle cx="46" cy="31" r="2.8" fill="#d99e32"/>
-        <circle cx="36" cy="49" r="3.8" fill="#1f6b58"/>
-        <circle cx="48" cy="46" r="3.0" fill="#d99e32"/>
-        <circle cx="41" cy="57" r="2.6" fill="#2c7a66"/>
-      `
+      ? isWolp
+        ? `
+          <circle cx="34" cy="34" r="3" fill="#9bc2e8"/>
+          <circle cx="46" cy="32" r="2.8" fill="#f2c94c"/>
+          <circle cx="39" cy="48" r="3.4" fill="#a8d8f0"/>
+          <circle cx="47" cy="52" r="2.6" fill="#f2c94c"/>
+        `
+        : `
+          <circle cx="33" cy="34" r="3.4" fill="#2c7a66"/>
+          <circle cx="46" cy="31" r="2.8" fill="#d99e32"/>
+          <circle cx="36" cy="49" r="3.8" fill="#1f6b58"/>
+          <circle cx="48" cy="46" r="3.0" fill="#d99e32"/>
+          <circle cx="41" cy="57" r="2.6" fill="#2c7a66"/>
+        `
       : `<text x="40" y="49" text-anchor="middle" font-size="22" font-weight="800" fill="#f2c94c" opacity="0.85">?</text>`;
+
+    const feathers = isWolp
+      ? `
+        <path d="M22 46 Q12 34 21 26 Q26 36 25 48 Z" fill="${discovered ? '#fff9ee' : '#1b3b36'}" stroke="${stroke}" stroke-width="1.8"/>
+        <path d="M58 46 Q68 34 59 26 Q54 36 55 48 Z" fill="${discovered ? '#fff9ee' : '#1b3b36'}" stroke="${stroke}" stroke-width="1.8"/>
+      `
+      : '';
 
     return `
       <svg viewBox="0 0 80 80" width="${size}" height="${size}" aria-hidden="true">
@@ -43,7 +59,8 @@ export function renderCompanionFormSvg(
           </linearGradient>
         </defs>
         <circle cx="40" cy="40" r="37" fill="url(#${uid})" stroke="${ringColor}" stroke-width="3.5"/>
-        <ellipse cx="40" cy="60" rx="20" ry="6" fill="${discovered ? '#2a694f' : '#102623'}" stroke="${stroke}" stroke-width="2"/>
+        <ellipse cx="40" cy="60" rx="20" ry="6" fill="${discovered ? (isWolp ? '#c99c52' : '#2a694f') : '#102623'}" stroke="${stroke}" stroke-width="2"/>
+        ${feathers}
         <ellipse cx="40" cy="42" rx="16" ry="21" fill="${body}" stroke="${stroke}" stroke-width="2.4"/>
         ${speckles}
       </svg>
@@ -56,7 +73,14 @@ export function renderCompanionFormSvg(
 
   // Elemental silhouette back-layer (wings, fins, crystals, moss, aurora)
   let backFeature = '';
-  if (form.feature === 'wings') {
+  if (isWolp) {
+    // Sparrow wings + elemental antlers behind Wolpertinger bunny head
+    backFeature = `
+      <path d="M26 48 Q8 32 14 54 Q22 58 30 55 Z" fill="${belly}" stroke="${stroke}" stroke-width="2"/>
+      <path d="M54 48 Q72 32 66 54 Q58 58 50 55 Z" fill="${belly}" stroke="${stroke}" stroke-width="2"/>
+      <path d="M34 26 L29 14 M29 19 L23 16 M46 26 L51 14 M51 19 L57 16" stroke="${discovered ? (form.stage === 'baby' ? '#a67449' : accent) : '#214540'}" stroke-width="3" stroke-linecap="round"/>
+    `;
+  } else if (form.feature === 'wings') {
     const span = isGrown ? 27 : 22;
     backFeature = `
       <path d="M27 42 Q${40 - span - 8} 20 ${40 - span} 48 Q22 54 31 52 Z" fill="${belly}" stroke="${stroke}" stroke-width="2"/>
@@ -98,6 +122,26 @@ export function renderCompanionFormSvg(
   const headRy = isFluffy ? 16.5 : 15;
   const bodyRx = isFluffy ? 22 : isSleek ? 16 : 18.5;
 
+  const earsSvg = isWolp
+    ? `
+      <ellipse cx="27" cy="24" rx="5.2" ry="13" transform="rotate(-14 27 24)" fill="${body}" stroke="${stroke}" stroke-width="2.2"/>
+      <ellipse cx="53" cy="24" rx="5.2" ry="13" transform="rotate(14 53 24)" fill="${body}" stroke="${stroke}" stroke-width="2.2"/>
+      ${
+        discovered
+          ? '<ellipse cx="27" cy="24" rx="2.6" ry="8.5" transform="rotate(-14 27 24)" fill="#f7b6ba"/><ellipse cx="53" cy="24" rx="2.6" ry="8.5" transform="rotate(14 53 24)" fill="#f7b6ba"/>'
+          : ''
+      }
+    `
+    : `
+      <polygon points="24,35 20,17 34,27" fill="${body}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="56,35 60,17 46,27" fill="${body}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>
+      ${
+        discovered
+          ? '<polygon points="25,32 23,21 31,27" fill="#f7b6ba"/><polygon points="55,32 57,21 49,27" fill="#f7b6ba"/>'
+          : ''
+      }
+    `;
+
   const faceDetails = discovered
     ? `
       <circle cx="33" cy="40" r="2.7" fill="#18201e"/>
@@ -138,13 +182,7 @@ export function renderCompanionFormSvg(
       ${backFeature}
       <ellipse cx="40" cy="62" rx="${bodyRx}" ry="14" fill="${body}" stroke="${stroke}" stroke-width="2.2"/>
       <ellipse cx="40" cy="64" rx="${Math.round(bodyRx * 0.65)}" ry="9" fill="${belly}"/>
-      <polygon points="24,35 20,17 34,27" fill="${body}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>
-      <polygon points="56,35 60,17 46,27" fill="${body}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>
-      ${
-        discovered
-          ? '<polygon points="25,32 23,21 31,27" fill="#f7b6ba"/><polygon points="55,32 57,21 49,27" fill="#f7b6ba"/>'
-          : ''
-      }
+      ${earsSvg}
       <ellipse cx="40" cy="41" rx="${headRx}" ry="${headRy}" fill="${body}" stroke="${stroke}" stroke-width="2.3"/>
       ${faceDetails}
     </svg>

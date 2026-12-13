@@ -194,10 +194,22 @@ export class QuestManager {
     this.state.unlockedItems.starFlame = true;
     this.bus.emit('toast', {
       message: 'Kramperl entrusted you with the golden Summit Star-Flame!',
-      duration: 4500,
+      duration: 3600,
     });
     this.bus.emit('sfx', { name: 'beaconFanfare' });
     this.persist('unlock_star_flame');
+    return true;
+  }
+
+  unlockAlpenhorn(): boolean {
+    if (this.state.unlockedItems.alpenhorn) return false;
+    this.state.unlockedItems.alpenhorn = true;
+    this.bus.emit('toast', {
+      message: '🎺 Received Brass Alpenhorn! Press [H] or tap 🎺 Horn to echo across the valley!',
+      duration: 3600,
+    });
+    this.bus.emit('sfx', { name: 'alpenhorn' });
+    this.persist('unlock_alpenhorn');
     return true;
   }
 
@@ -205,8 +217,8 @@ export class QuestManager {
     if (this.state.trailSignThawed) return false;
     this.state.trailSignThawed = true;
     this.bus.emit('toast', {
-      message: 'Thawed the Wooden Trail Sign! Trails to Haldensee, Tannheim, Vilsalpsee & Neunerköpfle are open!',
-      duration: 4800,
+      message: 'Thawed the Wooden Trail Sign! Trails across Tannheimer Tal are open!',
+      duration: 3600,
     });
     this.lightBeacon('zwergenwald');
     return true;
@@ -250,15 +262,15 @@ export class QuestManager {
     const nextAct = this.getCurrentAct();
     this.bus.emit('beaconLit', { zone });
     this.bus.emit('sfx', { name: 'beaconFanfare' });
-    if (zone === 'neunerkoepfle') {
+    if (!VALLEY_BEACON_ZONES.includes(zone)) {
       this.bus.emit('toast', {
-        message: 'Bonus Summit Beacon Lit atop Neunerköpfle! The peak glows across North Tyrol!',
-        duration: 4800,
+        message: '⭐ Bonus Explorer Beacon Lit! Warm starlight glows across Tannheimer Tal!',
+        duration: 3600,
       });
     } else {
       this.bus.emit('toast', {
         message: `Christmas Beacon Lit! (${this.getValleyBeaconCount()}/4 Valley Beacons)`,
-        duration: 4600,
+        duration: 3600,
       });
     }
     if (nextAct !== prevAct) {

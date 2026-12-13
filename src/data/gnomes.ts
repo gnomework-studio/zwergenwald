@@ -167,4 +167,53 @@ export const GNOMES: readonly GnomeDefinition[] = [
     beardColor: 0xf7e8c8,
     facingYaw: -0.4,
   },
+
+  // Zone 6: Grän Fairy-Tale Alm (Explorer Wing Sanctuary)
+  {
+    id: 'frieda',
+    name: 'Sennerin Frieda',
+    role: 'Alpine Cheese & Cocoa Keeper',
+    zone: 'graen_alm',
+    position: [-9.0, 6.0],
+    hatColor: 0xd9383a,
+    coatColor: 0x2c7852,
+    beardColor: 0xf6e6c4,
+    facingYaw: 0.7,
+  },
+  {
+    id: 'bubi',
+    name: 'Bubi the Herder',
+    role: 'Snow-Goat & Cowbell Friend',
+    zone: 'graen_alm',
+    position: [12.0, -4.0],
+    hatColor: 0x2d7a53,
+    coatColor: 0x8c5a32,
+    beardColor: 0xf7f2e8,
+    facingYaw: -0.9,
+  },
+
+  // Zone 7: Schattwald Covered Bridge & Toymaker's Workshop
+  {
+    id: 'kaspar',
+    name: 'Meister Kaspar',
+    role: 'Master Toymaker & Horn Crafter',
+    zone: 'schattwald',
+    position: [-10.5, -8.5],
+    hatColor: 0xd9383a,
+    coatColor: 0x6b325c,
+    beardColor: 0xfaf7f0,
+    facingYaw: 0.6,
+  },
+  {
+    id: 'mina',
+    name: 'Mina',
+    role: 'Covered Bridge Lantern-Keeper',
+    zone: 'schattwald',
+    position: [5.5, 13.5],
+    hatColor: 0xe35642,
+    coatColor: 0x265980,
+    beardColor: 0xf4dc9c,
+    isPeeking: true,
+    facingYaw: -0.8,
+  },
 ];

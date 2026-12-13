@@ -21,10 +21,12 @@ const COTTAGE_LOUNGE_SPOTS: readonly { x: number; z: number; yaw: number }[] = [
   { x: -7.2, z: 0.8, yaw: 1.15 },
   { x: -12.6, z: 5.2, yaw: 0.65 },
   { x: -13.8, z: -0.8, yaw: 1.95 },
+  { x: -8.6, z: -1.8, yaw: 2.3 },
+  { x: -10.5, z: 6.4, yaw: 0.25 },
 ];
 
 /**
- * Displays non-active owned Waldfreunde (up to 3) peacefully lounging around
+ * Displays non-active owned Waldfreunde (up to 5) peacefully lounging around
  * Opa Wastl's Tree-Stump Cottage in Zwergenwald, with live accessories and
  * interactable swap-to-follow support.
  */

@@ -74,6 +74,8 @@ export interface UICallbacks {
   onDebugAction?: (
     action:
       | { type: 'give_egg' }
+      | { type: 'give_wolp_egg' }
+      | { type: 'unlock_horn' }
       | { type: 'hatch_now' }
       | { type: 'add_growth'; amount: number }
       | { type: 'set_element'; element: CompanionElement }
@@ -149,6 +151,7 @@ export class GameUI {
   private transitionTitle!: HTMLElement;
   private transitionSub!: HTMLElement;
   private touchLayer!: HTMLElement;
+  private hornTouchBtn!: HTMLButtonElement;
 
   private activeLines: DialogueLine[] = [];
   private activeLineIndex = 0;
@@ -236,7 +239,7 @@ export class GameUI {
       </button>
 
       <div class="controls-hint">
-        WASD: Move • Space: Jump/Glide/Climb • E: Interact • R: Lantern / Firefly • Shift: Sled • Hold F / RMB: Aim Snowball • J: Scrapbook • P: Photo Mode
+        WASD: Move • Space: Jump/Glide/Climb • E: Interact • R: Lantern • H: Horn • Shift: Sled • Hold F / RMB: Aim Snowball • J: Scrapbook • P: Photo Mode
       </div>
 
       <!-- Holiday Postcard Photo Mode Overlay -->
@@ -389,7 +392,9 @@ export class GameUI {
           </div>
           <div class="debug-info" id="parent-debug-info"></div>
           <div class="debug-grid">
-            <button class="bell-mini-btn" data-dbg="give_egg" type="button">🥚 Give Egg</button>
+            <button class="bell-mini-btn" data-dbg="give_egg" type="button">🥚 Tatzel Egg</button>
+            <button class="bell-mini-btn" data-dbg="give_wolp_egg" type="button">🪶 Wolp Egg</button>
+            <button class="bell-mini-btn" data-dbg="unlock_horn" type="button">🎺 Unlock Horn</button>
             <button class="bell-mini-btn" data-dbg="hatch_now" type="button">🐣 Hatch Now</button>
             <button class="bell-mini-btn" data-dbg="add_growth" type="button">⬆️ +50 Growth</button>
             <button class="bell-mini-btn" data-dbg="force_evolve" type="button">✨ Force Evolve</button>
@@ -489,6 +494,7 @@ export class GameUI {
         <div class="joystick-zone" id="touch-stick">
           <div class="joystick-knob" id="touch-knob"></div>
         </div>
+        <button class="touch-btn horn-btn" id="tb-horn" type="button" style="display:none;">🎺<span>Horn</span></button>
         <div class="touch-buttons">
           <button class="touch-btn" id="tb-lantern" type="button">🏮<span>Lantern</span></button>
           <button class="touch-btn" id="tb-sled" type="button">🛷<span>Sled</span></button>
@@ -568,6 +574,7 @@ export class GameUI {
     this.transitionTitle = this.root.querySelector('#transition-title')!;
     this.transitionSub = this.root.querySelector('#transition-sub')!;
     this.touchLayer = this.root.querySelector('#touch-layer')!;
+    this.hornTouchBtn = this.root.querySelector('#tb-horn')!;
 
     this.root.querySelector('#btn-new-game')!.addEventListener('click', () => {
       this.titleModal.classList.remove('open');
@@ -685,6 +692,8 @@ export class GameUI {
       btn.addEventListener('click', () => {
         const cmd = btn.dataset.dbg;
         if (cmd === 'give_egg') this.cb.onDebugAction?.({ type: 'give_egg' });
+        else if (cmd === 'give_wolp_egg') this.cb.onDebugAction?.({ type: 'give_wolp_egg' });
+        else if (cmd === 'unlock_horn') this.cb.onDebugAction?.({ type: 'unlock_horn' });
         else if (cmd === 'hatch_now') this.cb.onDebugAction?.({ type: 'hatch_now' });
         else if (cmd === 'add_growth') this.cb.onDebugAction?.({ type: 'add_growth', amount: 50 });
         else if (cmd === 'force_evolve') this.cb.onDebugAction?.({ type: 'force_evolve' });
@@ -957,6 +966,16 @@ export class GameUI {
     bindHold('#tb-snow', (h) => this.input.setTouchAim(h));
     this.root.querySelector('#tb-sled')!.addEventListener('pointerdown', () => this.input.triggerAction('sled'));
     this.root.querySelector('#tb-lantern')!.addEventListener('pointerdown', () => this.input.triggerAction('lantern'));
+    this.hornTouchBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.hornTouchBtn.classList.add('pressed');
+      this.input.triggerAction('alpenhorn');
+      window.setTimeout(() => this.hornTouchBtn.classList.remove('pressed'), 180);
+    });
+  }
+
+  setAlpenhornUnlocked(unlocked: boolean): void {
+    this.hornTouchBtn.style.display = unlocked ? 'flex' : 'none';
   }
 
   setHasSave(hasSave: boolean): void {
@@ -1424,7 +1443,7 @@ export class GameUI {
       // Gnomes Summary
       const gnHead = document.createElement('div');
       gnHead.className = 'scrapbook-section-title';
-      gnHead.textContent = `🎅 Tannheimer Tal Gnomes Met (${s.foundGnomes.length}/${GNOMES.length}) • ☕ Warmth Mugs/Pinecones (${s.collectedWarmthIds.length}/10)`;
+      gnHead.textContent = `🎅 Tannheimer Tal Gnomes Met (${s.foundGnomes.length}/${GNOMES.length}) • ☕ Warmth Mugs/Pinecones (${s.collectedWarmthIds.length}/12)`;
       const gnGrid = document.createElement('div');
       gnGrid.className = 'scrapbook-grid';
       for (const g of GNOMES) {
@@ -1601,16 +1620,26 @@ export class GameUI {
 
       const groups: Array<{ label: string; forms: typeof COMPANION_FORMS[number][] }> = [
         {
-          label: '🥚 Egg & Baby Stage',
-          forms: COMPANION_FORMS.filter((f) => f.stage === 'egg' || f.stage === 'baby'),
+          label: '🥚 Tatzelwurm — Egg & Baby Stage',
+          forms: COMPANION_FORMS.filter(
+            (f) => f.species !== 'wolpertinger' && (f.stage === 'egg' || f.stage === 'baby'),
+          ),
         },
         {
-          label: '🌿 Young Stage — 6 Alpine Elements',
-          forms: COMPANION_FORMS.filter((f) => f.stage === 'young'),
+          label: '🌿 Tatzelwurm — Young Stage (6 Elements)',
+          forms: COMPANION_FORMS.filter(
+            (f) => f.species !== 'wolpertinger' && f.stage === 'young',
+          ),
         },
         {
-          label: '⭐ Grown Stage — 12 Fluffy & Sleek Paths',
-          forms: COMPANION_FORMS.filter((f) => f.stage === 'grown'),
+          label: '⭐ Tatzelwurm — Grown Stage (12 Paths)',
+          forms: COMPANION_FORMS.filter(
+            (f) => f.species !== 'wolpertinger' && f.stage === 'grown',
+          ),
+        },
+        {
+          label: '🐇 Wolpertinger — Alpine Snow-Hares (8 Forms)',
+          forms: COMPANION_FORMS.filter((f) => f.species === 'wolpertinger'),
         },
       ];
 
@@ -1668,10 +1697,22 @@ export class GameUI {
       btn.type = 'button';
       btn.className = `trail-dest-btn${isCurrent ? ' current' : ''}`;
       btn.disabled = locked || isCurrent;
+      const isBonus = !VALLEY_BEACON_ZONES.includes(id);
+      const badge = lit
+        ? isBonus
+          ? '⭐ Bonus Lit'
+          : '🏮 Lit'
+        : locked
+          ? '❄️ Frozen'
+          : id === 'neunerkoepfle'
+            ? '🚡 Bonus Peak'
+            : isBonus
+              ? '🌲 Explorer Wing'
+              : '✨ Open';
       btn.innerHTML = `
         <div class="trail-dest-title">
           <span>${meta.name}</span>
-          <span>${lit ? (id === 'neunerkoepfle' ? '⭐ Summit Lit' : '🏮 Lit') : locked ? '❄️ Frozen' : id === 'neunerkoepfle' ? '🚡 Bonus Peak' : '✨ Open'}</span>
+          <span>${badge}</span>
         </div>
         <div class="trail-dest-meta">${meta.subtitle}</div>
         <div class="trail-dest-meta" style="margin-top:4px;opacity:0.85;">${meta.beaconGnomeHint}</div>
@@ -1834,6 +1875,13 @@ export class GameUI {
       `,
     ).join('');
 
+    const perkHtml =
+      c.stage === 'egg'
+        ? ''
+        : c.species === 'wolpertinger'
+          ? '<div class="care-perk-pill">🪽 Active Perk: Flutter-Jump (Higher Jump &amp; Floatier Glide)</div>'
+          : '<div class="care-perk-pill">🔥 Active Perk: Pocket Warmer (Gentler Warmth Stamina Drain)</div>';
+
     this.companionBody.innerHTML = `
       <div class="care-hero" style="border-color:${auraHex};">
         <div class="care-hero-top">
@@ -1853,6 +1901,7 @@ export class GameUI {
             }
           </div>
         </div>
+        ${perkHtml}
         <div class="care-leaning-hint" style="border-left-color:${auraHex};">✨ ${leaning.hintText}</div>
         <div class="care-growth-wrap">
           <div class="care-meter-head"><span>🌱 ${progressLabel}</span></div>

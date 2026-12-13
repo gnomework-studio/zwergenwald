@@ -27,6 +27,7 @@ export class PlayerController {
 
   public maxStamina = 3; // Starts at 3 pips; scales up to 11 with Enchanted Pinecones / Kinderpunsch
   public stamina = 3;
+  public companionPerk: 'none' | 'pocket_warmer' | 'flutter_jump' = 'none';
   public currentSurface: SurfaceType = 'snow';
   public hitColliderId: string | null = null;
   public grounded = true;
@@ -86,6 +87,9 @@ export class PlayerController {
       return fb;
     }
 
+    const staminaDrainMult = this.companionPerk === 'pocket_warmer' ? 0.7 : 1.0;
+    const jumpBoostMult = this.companionPerk === 'flutter_jump' ? 1.14 : 1.0;
+
     // Lantern toggle
     if (input.lanternPressed && this.lanternUnlocked) {
       this.lanternLit = !this.lanternLit;
@@ -121,7 +125,8 @@ export class PlayerController {
 
     if (this.grounded) {
       this.coyoteTimer = 0.14;
-      this.stamina = Math.min(this.maxStamina, this.stamina + dt * 2.8);
+      const regen = this.companionPerk === 'pocket_warmer' ? 3.4 : 2.8;
+      this.stamina = Math.min(this.maxStamina, this.stamina + dt * regen);
     } else if (this.coyoteTimer > 0) {
       this.coyoteTimer -= dt;
     }
@@ -161,12 +166,12 @@ export class PlayerController {
 
       // Sled hop or boost!
       if (input.jumpPressed && this.coyoteTimer > 0) {
-        this.velocity.y = 7.4;
+        this.velocity.y = 7.4 * jumpBoostMult;
         this.grounded = false;
         this.coyoteTimer = 0;
         fb.jumped = true;
       } else if (input.jumpPressed && this.stamina >= 0.8 && this.sledBoostCooldown <= 0) {
-        this.stamina -= 0.8;
+        this.stamina -= 0.8 * staminaDrainMult;
         this.sledBoostCooldown = 0.6;
         this.velocity.x += Math.sin(this.yaw) * 5.2;
         this.velocity.z += Math.cos(this.yaw) * 5.2;
@@ -181,11 +186,11 @@ export class PlayerController {
       this.velocity.y = input.jumpHeld ? climbSpeed : wishMag > 0.1 ? climbSpeed * 0.8 : -0.5;
       this.velocity.x = wishX * 2.4;
       this.velocity.z = wishZ * 2.4;
-      this.stamina -= dt * 0.85;
+      this.stamina -= dt * 0.85 * staminaDrainMult;
 
       if (input.jumpPressed) {
         // Hop up & slightly away
-        this.velocity.y = 8.4;
+        this.velocity.y = 8.4 * jumpBoostMult;
         this.mode = 'AIRBORNE';
         fb.jumped = true;
       } else if (this.stamina <= 0) {
@@ -209,7 +214,7 @@ export class PlayerController {
       }
 
       if (input.jumpPressed && this.coyoteTimer > 0) {
-        this.velocity.y = 8.6;
+        this.velocity.y = 8.6 * jumpBoostMult;
         this.grounded = false;
         this.coyoteTimer = 0;
         this.mode = 'AIRBORNE';
@@ -220,10 +225,12 @@ export class PlayerController {
         // Scarf-glide when falling and holding jump with stamina
         if (input.jumpHeld && this.velocity.y < -0.5 && this.stamina > 0.05) {
           this.mode = 'GLIDING';
-          this.stamina = Math.max(0, this.stamina - dt * 0.45);
-          this.velocity.y = Math.max(this.velocity.y - 6.5 * dt, -2.4);
+          this.stamina = Math.max(0, this.stamina - dt * 0.45 * staminaDrainMult);
+          const glideFallCap = this.companionPerk === 'flutter_jump' ? -1.72 : -2.4;
+          const glideGrav = this.companionPerk === 'flutter_jump' ? 4.8 : 6.5;
+          this.velocity.y = Math.max(this.velocity.y - glideGrav * dt, glideFallCap);
           // Extra horizontal glide lift
-          const glideSpeed = 7.4;
+          const glideSpeed = this.companionPerk === 'flutter_jump' ? 8.1 : 7.4;
           this.velocity.x += (wishX * glideSpeed - this.velocity.x) * Math.min(1, 5 * dt);
           this.velocity.z += (wishZ * glideSpeed - this.velocity.z) * Math.min(1, 5 * dt);
         } else {

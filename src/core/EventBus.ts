@@ -29,10 +29,15 @@ export interface GameEvents {
   baddieScared: { baddieId: string; name: string };
   screenShake: { intensity: number; duration: number };
   openScrapbook: { tab?: 'scrapbook' | 'wardrobe' | 'waldfreunde' };
-  enterInterior: { id: 'opa_cottage' | 'klara_bakery'; returnZone: ZoneId; returnPos: [number, number] };
+  enterInterior: {
+    id: 'opa_cottage' | 'klara_bakery' | 'graen_sennerei' | 'schattwald_workshop';
+    returnZone: ZoneId;
+    returnPos: [number, number];
+  };
   exitInterior: void;
   refillWarmth: void;
   triggerFinale: void;
+  alpenhornBlown: { x: number; y: number; z: number };
   companionEggReceived: { companionId: string };
   companionHatched: { companionId: string };
   companionEvolved: {

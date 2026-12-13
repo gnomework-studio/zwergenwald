@@ -27,6 +27,26 @@ const ZONE_MOTIFS: Record<ZoneId, { melody: number[]; harmony: number[]; bass: n
     harmony: [69, 72, 77, 81, 79, 76, 72, 70],
     bass: [53, 53, 48, 48, 50, 50, 55, 48],
   },
+  graen_alm: {
+    melody: [62, 67, 71, 74, 71, 69, 67, 64],
+    harmony: [67, 71, 74, 79, 74, 72, 71, 67],
+    bass: [55, 55, 50, 50, 52, 52, 55, 50],
+  },
+  schattwald: {
+    melody: [64, 67, 72, 76, 74, 72, 69, 67],
+    harmony: [67, 72, 76, 79, 77, 76, 72, 71],
+    bass: [48, 48, 55, 55, 53, 53, 52, 48],
+  },
+  fuessener_joechle: {
+    melody: [66, 69, 73, 78, 76, 73, 71, 69],
+    harmony: [69, 73, 78, 81, 78, 76, 73, 71],
+    bass: [50, 50, 57, 57, 54, 54, 57, 50],
+  },
+  gimpelhaus: {
+    melody: [60, 67, 71, 76, 74, 71, 67, 64],
+    harmony: [64, 71, 76, 79, 78, 74, 71, 67],
+    bass: [48, 48, 52, 52, 55, 55, 50, 48],
+  },
 };
 
 // Distinct character dialogue voice pitch profiles (Hz)
@@ -45,6 +65,10 @@ const GNOME_VOICE_HZ: Record<string, number> = {
   niko: 420,
   sepp_gondolier: 330,
   anni_cloud: 540,
+  frieda: 495,
+  bubi: 445,
+  kaspar: 280,
+  mina: 575,
 };
 
 // Chapel Bell Chime frequencies (C5, D5, E5, G5)
@@ -242,6 +266,14 @@ export class AudioEngine {
       case 'lanternIgnite':
         this.playSfxTone(587.33, 0.22, 0.35, 'sine');
         this.playSfxTone(880, 0.18, 0.5, 'triangle', 0.06);
+        break;
+      case 'alpenhorn':
+        // Resonant Tyrolean Brass Alpenhorn natural harmonic fanfare (F3 -> C4 -> F4 -> A4)
+        this.playSfxTone(174.61 * pitch, 0.22, 0.95, 'sawtooth', 0);
+        this.playSfxTone(174.61 * pitch, 0.26, 1.05, 'triangle', 0);
+        this.playSfxTone(261.63 * pitch, 0.22, 0.85, 'triangle', 0.09);
+        this.playSfxTone(349.23 * pitch, 0.24, 0.95, 'triangle', 0.19);
+        this.playSfxTone(440.0 * pitch, 0.16, 1.0, 'sine', 0.3);
         break;
       case 'collect':
         this.playSfxTone(659.25, 0.22, 0.18, 'triangle', 0);

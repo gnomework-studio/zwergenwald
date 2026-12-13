@@ -125,7 +125,7 @@ export class InputManager {
     this.touchAimHeld = held;
   }
 
-  triggerAction(action: 'interact' | 'sled' | 'lantern' | 'snowball' | 'pause'): void {
+  triggerAction(action: 'interact' | 'sled' | 'lantern' | 'alpenhorn' | 'snowball' | 'pause'): void {
     this.queuedPresses.add(`Touch:${action}`);
   }
 
@@ -155,6 +155,8 @@ export class InputManager {
       this.consume('ShiftLeft') || this.consume('ShiftRight') || this.consume('Touch:sled');
     let lanternPressed =
       this.consume('KeyR') || this.consume('KeyL') || this.consume('Touch:lantern');
+    let alpenhornPressed =
+      this.consume('KeyH') || this.consume('KeyB') || this.consume('Touch:alpenhorn');
     let snowballPressed =
       this.consume('KeyT') || this.consume('AimFireClick') || this.consume('Touch:snowball');
     let pausePressed =
@@ -185,6 +187,7 @@ export class InputManager {
       if (btnEdge(2)) interactPressed = true;
       if (btnEdge(1)) sledPressed = true;
       if (btnEdge(3)) lanternPressed = true;
+      if (btnEdge(8)) alpenhornPressed = true;
       if (btnDown(6)) aimHeld = true;
       if (btnEdge(7)) snowballPressed = true;
       if (btnEdge(9)) pausePressed = true;
@@ -221,6 +224,7 @@ export class InputManager {
       interactPressed,
       sledPressed,
       lanternPressed,
+      alpenhornPressed,
       snowballPressed,
       aimHeld,
       aimReleased,

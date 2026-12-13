@@ -17,10 +17,18 @@ const flat = (color: number, roughness = 0.85, emissive = 0x000000, emissiveInte
     flatShading: true,
   });
 
-export type InteriorId = 'opa_cottage' | 'klara_bakery';
+export type InteriorId =
+  | 'opa_cottage'
+  | 'klara_bakery'
+  | 'graen_sennerei'
+  | 'schattwald_workshop';
 
 /**
- * Builds Opa Wastl's warm Tree-Stump Cottage interior (Zwergenwald) OR Klara's Lebkuchen Bakery interior (Tannheim).
+ * Builds enterable cozy Tyrolean interiors:
+ * - opa_cottage: Opa Wastl's Tree-Stump Cottage (Zwergenwald)
+ * - klara_bakery: Klara's Lebkuchen Bakery (Tannheim)
+ * - graen_sennerei: Sennerin Frieda's Tyrolean Sennerei Dairy (Grän Alm)
+ * - schattwald_workshop: Meister Kaspar's Gnome Toymaker Workshop (Schattwald)
  */
 export function buildInteriorScene(
   interiorId: InteriorId,
@@ -28,6 +36,9 @@ export function buildInteriorScene(
   ctx: ZoneBuildContext,
 ): ZoneInstance {
   const isCottage = interiorId === 'opa_cottage';
+  const isBakery = interiorId === 'klara_bakery';
+  const isSennerei = interiorId === 'graen_sennerei';
+  const isWorkshop = interiorId === 'schattwald_workshop';
   const size = 24;
   const root = new THREE.Group();
 
@@ -58,11 +69,15 @@ export function buildInteriorScene(
   floor.receiveShadow = true;
   root.add(floor);
 
-  // Cozy crimson-and-gold Alpine woven rug in center
-  const rug = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.6, 2.6, 0.04, 16),
-    flat(isCottage ? 0x9e2b2e : 0x1e6b5c, 0.92),
-  );
+  // Cozy woven Alpine rug in center
+  const rugColor = isCottage
+    ? 0x9e2b2e
+    : isBakery
+      ? 0x1e6b5c
+      : isSennerei
+        ? 0x2c7852
+        : 0x6b325c;
+  const rug = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.04, 16), flat(rugColor, 0.92));
   rug.position.y = 0.02;
   const rugTrim = new THREE.Mesh(new THREE.TorusGeometry(2.58, 0.08, 5, 20), flat(0xf2c94c));
   rugTrim.rotation.x = Math.PI / 2;
@@ -70,7 +85,14 @@ export function buildInteriorScene(
   root.add(rug, rugTrim);
 
   // Back & side warm chalet walls (open south side for clean camera view!)
-  const wallMat = flat(isCottage ? 0x614027 : 0xf4e7cc, 0.88);
+  const wallColor = isCottage
+    ? 0x614027
+    : isBakery
+      ? 0xf4e7cc
+      : isSennerei
+        ? 0x8f6642
+        : 0x6e4736;
+  const wallMat = flat(wallColor, 0.88);
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(13.6, 5.2, 0.5), wallMat);
   backWall.position.set(0, 2.6, -5.6);
   const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.2, 11.4), wallMat);
@@ -84,11 +106,11 @@ export function buildInteriorScene(
   indoorLight.position.set(0, 4.4, 0);
   root.add(indoorLight);
 
-  // Crackling Stone Fireplace / Brick Gingerbread Oven along north wall!
+  // Crackling Stone Fireplace / Brick Oven along north wall!
   const hearthPos = new THREE.Vector3(0, 0, -4.6);
   const hearthMantel = new THREE.Mesh(
     new THREE.BoxGeometry(3.2, 3.6, 1.4),
-    flat(isCottage ? 0x6b6f75 : 0x9c4836, 0.92),
+    flat(isBakery ? 0x9c4836 : 0x6b6f75, 0.92),
   );
   hearthMantel.position.set(0, 1.8, -4.8);
   const fire = createFireBrazier(hearthPos, true);
@@ -107,7 +129,13 @@ export function buildInteriorScene(
 
   interactables.push({
     id: `interior:${interiorId}:punsch`,
-    label: isCottage ? 'Sip Steaming Kinderpunsch (Full Warmth!)' : 'Enjoy Warm Kinderpunsch & Lebkuchen!',
+    label: isSennerei
+      ? 'Sip Warm Alpine Cocoa & Bergkäse (Full Warmth!)'
+      : isWorkshop
+        ? 'Sip Toymaker’s Spiced Cocoa (Full Warmth!)'
+        : isCottage
+          ? 'Sip Steaming Kinderpunsch (Full Warmth!)'
+          : 'Enjoy Warm Kinderpunsch & Lebkuchen!',
     position: tablePos.clone().add(new THREE.Vector3(0, 1.1, 0)),
     radius: 2.6,
     enabled: true,
@@ -117,7 +145,7 @@ export function buildInteriorScene(
       ctx.bus.emit('sfx', { name: 'collect' });
       ctx.particles.emitSparkles(tablePos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xffcf6b, 16);
       ctx.bus.emit('toast', {
-        message: 'Mmmm, spiced Tyrolean Kinderpunsch! Warmth Stamina completely refilled!',
+        message: 'Mmmm, spiced Tyrolean cocoa! Warmth Stamina completely refilled!',
       });
     },
   });
@@ -125,6 +153,10 @@ export function buildInteriorScene(
   // Interior-specific interactive features
   const trophyOrbs: Array<{ stampId: string; mesh: THREE.Mesh }> = [];
   const starProps: THREE.Group[] = [];
+  let wolpNestGroup: THREE.Group | null = null;
+  let wolpNestInteractable: Interactable | null = null;
+  let hornPedestalGroup: THREE.Group | null = null;
+  let hornInteractable: Interactable | null = null;
 
   if (isCottage) {
     // Glowing Wardrobe Mirror on the west wall — try on Seppi's Hats & Scarves live!
@@ -158,19 +190,20 @@ export function buildInteriorScene(
     });
 
     // Wanderpass Trail-Stamp Trophy Wall on east wall!
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 4.4), flat(0x52341c));
-    board.position.set(6.1, 2.2, -1.8);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 5.2), flat(0x52341c));
+    board.position.set(6.1, 2.2, -1.4);
     root.add(board);
     TRAIL_STAMPS.forEach((st, idx) => {
       const orb = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.24, 0),
+        new THREE.OctahedronGeometry(0.22, 0),
         flat(0x5a6b68, 0.4, 0xffc83b, 0.05),
       );
-      orb.position.set(5.85, 2.2, -3.4 + idx * 0.8);
+      const spacing = Math.min(0.75, 4.4 / Math.max(1, TRAIL_STAMPS.length - 1));
+      orb.position.set(5.85, 2.2, -3.4 + idx * spacing);
       root.add(orb);
       trophyOrbs.push({ stampId: st.id, mesh: orb });
     });
-  } else {
+  } else if (isBakery) {
     // Klara's Lebkuchen Bakery: Cookie Display Shelves + Brass Service Bell!
     const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.1, 1.2), flat(0x855834));
     counter.position.set(-3.2, 0.55, -2.2);
@@ -207,6 +240,114 @@ export function buildInteriorScene(
         });
       },
     });
+  } else if (isSennerei) {
+    // Sennerin Frieda's Tyrolean Sennerei: Aging Bergkäse Cheese Wheels + Silver-Feathered Wolpertinger Egg Nest!
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.1, 1.3), flat(0x7a502c));
+    shelf.position.set(-3.6, 0.55, -2.4);
+    root.add(shelf);
+
+    for (let i = 0; i < 4; i++) {
+      const wheel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 0.28, 10),
+        flat(0xf2cb5c, 0.65),
+      );
+      wheel.position.set(-5.0 + i * 0.95, 1.24, -2.4);
+      root.add(wheel);
+    }
+
+    // Glowing Hay Basket holding the Silver-Feathered Wolpertinger Egg!
+    const nestPos = new THREE.Vector3(-3.8, 0, 1.2);
+    wolpNestGroup = new THREE.Group();
+    wolpNestGroup.position.copy(nestPos);
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.65, 0.55, 10), flat(0xb88642));
+    basket.position.y = 0.28;
+    const hay = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.16, 6, 12), flat(0xdcb45c));
+    hay.rotation.x = Math.PI / 2;
+    hay.position.y = 0.56;
+    const egg = new THREE.Mesh(
+      new THREE.SphereGeometry(0.36, 10, 8),
+      flat(0xeef6ff, 0.3, 0xa8dcff, 0.6),
+    );
+    egg.scale.set(0.86, 1.18, 0.86);
+    egg.position.y = 0.88;
+    const eggHalo = createGlowHalo(0xbbe8ff, 2.0, 0.72);
+    eggHalo.position.y = 0.92;
+    wolpNestGroup.add(basket, hay, egg, eggHalo);
+    root.add(wolpNestGroup);
+
+    wolpNestInteractable = {
+      id: 'interior:sennerei:wolp_egg',
+      label: '🪶 Adopt Silver-Feathered Wolpertinger Egg!',
+      position: nestPos.clone().add(new THREE.Vector3(0, 0.9, 0)),
+      radius: 2.8,
+      enabled: ctx.quests.companions.canClaimWolpertingerEgg(),
+      priority: 14,
+      onInteract: () => {
+        if (ctx.quests.companions.canClaimWolpertingerEgg()) {
+          ctx.quests.companions.giveEgg('wolpertinger');
+          ctx.particles.emitSparkles(nestPos.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xbbe8ff, 26);
+          refreshState();
+        }
+      },
+    };
+    interactables.push(wolpNestInteractable);
+  } else if (isWorkshop) {
+    // Meister Kaspar's Toymaker Workshop: Festive Workbench + Velvet Pedestal with the Brass Alpenhorn!
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.05, 1.35), flat(0x704628));
+    bench.position.set(-3.4, 0.52, -2.2);
+    root.add(bench);
+
+    // Decorative miniature wooden toys & glowing stars on the workbench
+    for (let i = 0; i < 3; i++) {
+      const star = new THREE.Group();
+      const sMesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.26, 0),
+        flat(0xffe066, 0.3, 0xffaa22, 1.2),
+      );
+      star.add(sMesh);
+      star.position.set(-4.6 + i * 1.15, 1.38, -2.2);
+      root.add(star);
+      starProps.push(star);
+    }
+
+    // Golden Brass Alpenhorn Pedestal!
+    const pedPos = new THREE.Vector3(-3.6, 0, 1.2);
+    hornPedestalGroup = new THREE.Group();
+    hornPedestalGroup.position.copy(pedPos);
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.9, 8), flat(0x8e2428));
+    stand.position.y = 0.45;
+    const hornTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.16, 1.4, 8),
+      flat(0xf2c94c, 0.25, 0xd4961a, 0.5),
+    );
+    hornTube.rotation.z = 1.1;
+    hornTube.position.set(0, 1.18, 0);
+    const hornBell = new THREE.Mesh(
+      new THREE.ConeGeometry(0.28, 0.42, 8),
+      flat(0xffe07d, 0.25, 0xffae22, 0.65),
+    );
+    hornBell.rotation.z = -0.45;
+    hornBell.position.set(0.55, 1.42, 0);
+    const hornHalo = createGlowHalo(0xffe066, 2.0, 0.75);
+    hornHalo.position.y = 1.25;
+    hornPedestalGroup.add(stand, hornTube, hornBell, hornHalo);
+    root.add(hornPedestalGroup);
+
+    hornInteractable = {
+      id: 'interior:workshop:alpenhorn',
+      label: '🎺 Pick Up Meister Kaspar’s Brass Alpenhorn!',
+      position: pedPos.clone().add(new THREE.Vector3(0, 1.1, 0)),
+      radius: 2.8,
+      enabled: !ctx.quests.getState().unlockedItems.alpenhorn,
+      priority: 14,
+      onInteract: () => {
+        if (ctx.quests.unlockAlpenhorn()) {
+          ctx.particles.emitSparkles(pedPos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xffe066, 28);
+          refreshState();
+        }
+      },
+    };
+    interactables.push(hornInteractable);
   }
 
   // Exit Mat & Glowing Return Door at South Edge (0, 4.4)
@@ -217,9 +358,17 @@ export function buildInteriorScene(
   exitHalo.position.set(0, 0.7, 4.3);
   root.add(exitMat, exitHalo);
 
+  const exitLabel = isCottage
+    ? 'Step Back Outside to Zwergenwald'
+    : isBakery
+      ? 'Step Back Outside to Tannheim Village'
+      : isSennerei
+        ? 'Step Back Outside to Grän Fairy-Tale Alm'
+        : 'Step Back Outside to Schattwald Bridge';
+
   interactables.push({
     id: `interior:${interiorId}:exit`,
-    label: isCottage ? 'Step Back Outside to Zwergenwald' : 'Step Back Outside to Tannheim Village',
+    label: exitLabel,
     position: exitPos.clone().add(new THREE.Vector3(0, 0.9, 0)),
     radius: 2.8,
     enabled: true,
@@ -237,6 +386,16 @@ export function buildInteriorScene(
       m.color.setHex(owned ? 0xffe066 : 0x566461);
       m.emissiveIntensity = owned ? 2.2 : 0.05;
     }
+    if (wolpNestGroup && wolpNestInteractable) {
+      const canClaim = ctx.quests.companions.canClaimWolpertingerEgg();
+      wolpNestGroup.visible = canClaim;
+      wolpNestInteractable.enabled = canClaim;
+    }
+    if (hornPedestalGroup && hornInteractable) {
+      const needsHorn = !s.unlockedItems.alpenhorn;
+      hornPedestalGroup.visible = needsHorn;
+      hornInteractable.enabled = needsHorn;
+    }
   };
   refreshState();
 
@@ -253,6 +412,12 @@ export function buildInteriorScene(
       fire.update(time);
       for (const s of starProps) s.rotation.y = time * 1.5;
       for (const t of trophyOrbs) t.mesh.rotation.y = time * 1.6;
+      if (wolpNestGroup?.visible) {
+        wolpNestGroup.rotation.y = Math.sin(time * 1.8) * 0.14;
+      }
+      if (hornPedestalGroup?.visible) {
+        hornPedestalGroup.rotation.y = time * 0.9;
+      }
     },
     dispose() {
       disposeObjectTree(root);

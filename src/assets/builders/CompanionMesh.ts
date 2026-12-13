@@ -262,9 +262,11 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     });
   };
 
-  // --- SPECKLED EGG RIG ---
+  const isWolp = form.species === 'wolpertinger';
+
+  // --- SPECKLED / SILVER-FEATHERED EGG RIG ---
   if (form.stage === 'egg') {
-    const nestMat = flatMat(0x2a694f, 0.92);
+    const nestMat = flatMat(isWolp ? 0xc99c52 : 0x2a694f, 0.92);
     const nest = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 6, 10), nestMat);
     nest.rotation.x = Math.PI / 2;
     nest.position.y = 0.09;
@@ -272,9 +274,9 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
 
     let currentCrack: 0 | 1 | 2 = 0;
     const eggMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: isWolp ? 0xe6f2ff : 0xffffff,
       map: getEggTexture(0),
-      roughness: 0.55,
+      roughness: isWolp ? 0.35 : 0.55,
       flatShading: true,
       emissive: form.emissiveColor,
       emissiveIntensity: form.emissiveIntensity,
@@ -284,6 +286,18 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     eggMesh.position.y = 0.42;
     eggMesh.castShadow = true;
     bodyPivot.add(eggMesh);
+
+    if (isWolp) {
+      // Adorable tiny cream feathers tucked beside the Silver-Feathered Wolpertinger Egg!
+      const featherMat = flatMat(0xfff9ee, 0.6, 0xd9ecff, 0.2);
+      for (const side of [-1, 1]) {
+        const feather = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 4), featherMat);
+        feather.scale.set(0.55, 1, 1.3);
+        feather.position.set(side * 0.34, 0.38, 0);
+        feather.rotation.z = -side * 0.65;
+        bodyPivot.add(feather);
+      }
+    }
 
     return {
       root,
@@ -303,7 +317,7 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
         eggMat.needsUpdate = true;
       },
       setAccessory() {
-        // Accessories appear once the speckled egg hatches
+        // Accessories appear once the egg hatches
       },
       animate(st) {
         if (!st.onScreen) return;
@@ -333,7 +347,7 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     };
   }
 
-  // --- PARAMETERIZED TATZELWURM RIG (Baby, 6 Young, 12 Grown) ---
+  // --- PARAMETERIZED WALDFREUND RIG (Tatzelwurm & Wolpertinger) ---
   root.scale.setScalar(form.scale);
 
   const isGingerbread = form.feature === 'gingerbread';
@@ -356,58 +370,73 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     form.feature === 'aurora' ? 0.65 : form.feature === 'crystals' ? 0.35 : 0,
   );
 
-  // Chubby segmented lizard torso
+  // Chubby torso (rounder snow-bunny silhouette for Wolpertinger, lizard torso for Tatzelwurm)
   const torso = new THREE.Mesh(new THREE.SphereGeometry(0.32, 9, 7), bodyMat);
-  torso.scale.set(form.chubbiness, 0.88 * Math.sqrt(form.chubbiness), 1.32 / Math.sqrt(form.chubbiness));
+  if (isWolp) {
+    torso.scale.set(form.chubbiness * 1.02, 1.02, 1.08);
+  } else {
+    torso.scale.set(form.chubbiness, 0.88 * Math.sqrt(form.chubbiness), 1.32 / Math.sqrt(form.chubbiness));
+  }
   torso.position.set(0, 0.34, 0);
   torso.castShadow = true;
   bodyPivot.add(torso);
 
   // Cozy light belly patch
   const belly = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), bellyMat);
-  belly.scale.set(form.chubbiness * 0.92, 0.68, 1.12);
-  belly.position.set(0, 0.25, 0.06);
+  belly.scale.set(form.chubbiness * 0.92, isWolp ? 0.85 : 0.68, isWolp ? 0.95 : 1.12);
+  belly.position.set(0, 0.27, isWolp ? 0.1 : 0.06);
   bodyPivot.add(belly);
 
-  // 4 stubby cat-lizard paws
+  // 4 stubby paws (fluffy bunny feet for Wolpertinger)
   const legGeo = new THREE.CapsuleGeometry(0.085, 0.12, 4, 6);
   const pawPositions: Array<[number, number, number]> = [
-    [-0.22 * form.chubbiness, 0.14, 0.24],
-    [0.22 * form.chubbiness, 0.14, 0.24],
-    [-0.21 * form.chubbiness, 0.14, -0.22],
-    [0.21 * form.chubbiness, 0.14, -0.22],
+    [-0.22 * form.chubbiness, 0.14, isWolp ? 0.18 : 0.24],
+    [0.22 * form.chubbiness, 0.14, isWolp ? 0.18 : 0.24],
+    [-0.21 * form.chubbiness, 0.14, isWolp ? -0.18 : -0.22],
+    [0.21 * form.chubbiness, 0.14, isWolp ? -0.18 : -0.22],
   ];
   const legs: THREE.Mesh[] = [];
-  for (const [lx, ly, lz] of pawPositions) {
+  for (let i = 0; i < pawPositions.length; i++) {
+    const [lx, ly, lz] = pawPositions[i];
     const leg = new THREE.Mesh(legGeo, bodyMat);
     leg.position.set(lx, ly, lz);
+    if (isWolp && i >= 2) {
+      leg.scale.set(1.15, 1.05, 1.45);
+    }
     leg.castShadow = true;
     bodyPivot.add(leg);
     legs.push(leg);
   }
 
-  // 3-segment wagging Tatzelwurm tail
+  // Tail pivot (fluffy cotton-puff tail for Wolpertinger, 3-segment wagging tail for Tatzelwurm)
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 0.3, -0.34);
+  tailPivot.position.set(0, 0.3, isWolp ? -0.28 : -0.34);
   bodyPivot.add(tailPivot);
 
-  const tailSeg1 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 6), bodyMat);
-  tailSeg1.scale.set(0.95, 0.85, 1.2 * form.tailLength);
-  tailSeg1.position.set(0, 0.02, -0.14 * form.tailLength);
-  tailSeg1.castShadow = true;
+  if (isWolp) {
+    const puffTail = new THREE.Mesh(new THREE.DodecahedronGeometry(0.17, 0), bellyMat);
+    puffTail.position.set(0, 0.06, -0.12);
+    puffTail.castShadow = true;
+    tailPivot.add(puffTail);
+  } else {
+    const tailSeg1 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 6), bodyMat);
+    tailSeg1.scale.set(0.95, 0.85, 1.2 * form.tailLength);
+    tailSeg1.position.set(0, 0.02, -0.14 * form.tailLength);
+    tailSeg1.castShadow = true;
 
-  const tailSeg2 = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.44 * form.tailLength, 7), bodyMat);
-  tailSeg2.rotation.x = -Math.PI * 0.45;
-  tailSeg2.position.set(0, 0.08, -0.38 * form.tailLength);
-  tailSeg2.castShadow = true;
+    const tailSeg2 = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.44 * form.tailLength, 7), bodyMat);
+    tailSeg2.rotation.x = -Math.PI * 0.45;
+    tailSeg2.position.set(0, 0.08, -0.38 * form.tailLength);
+    tailSeg2.castShadow = true;
 
-  const tailTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), accentMat);
-  tailTip.position.set(0, 0.15, -0.58 * form.tailLength);
-  tailPivot.add(tailSeg1, tailSeg2, tailTip);
+    const tailTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), accentMat);
+    tailTip.position.set(0, 0.15, -0.58 * form.tailLength);
+    tailPivot.add(tailSeg1, tailSeg2, tailTip);
+  }
 
-  // Cat-like head pivot
+  // Head pivot
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.56, 0.36);
+  headPivot.position.set(0, isWolp ? 0.6 : 0.56, isWolp ? 0.28 : 0.36);
   bodyPivot.add(headPivot);
 
   const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), bodyMat);
@@ -423,18 +452,59 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
   nose.position.set(0, -0.01, 0.28);
   headPivot.add(muzzle, nose);
 
-  // Pointy cat ears with rosy inner triangles
-  const earGeo = new THREE.ConeGeometry(0.095, 0.22, 4);
+  // Ears: Tall expressive snow-bunny ears for Wolpertinger, pointy cat ears for Tatzelwurm!
   const innerEarMat = flatMat(0xf7b6ba, 0.7);
-  for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(earGeo, bodyMat);
-    ear.position.set(side * 0.16, 0.22, 0.01);
-    ear.rotation.z = -side * 0.32;
-    ear.castShadow = true;
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.13, 4), innerEarMat);
-    inner.position.set(side * 0.16, 0.2, 0.055);
-    inner.rotation.z = -side * 0.32;
-    headPivot.add(ear, inner);
+  if (isWolp) {
+    const bunnyEarGeo = new THREE.CapsuleGeometry(0.065, 0.28, 4, 6);
+    const bunnyInnerGeo = new THREE.CapsuleGeometry(0.036, 0.2, 3, 5);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(bunnyEarGeo, bodyMat);
+      ear.position.set(side * 0.15, 0.36, -0.02);
+      ear.rotation.z = -side * 0.22;
+      ear.rotation.x = -0.12;
+      ear.castShadow = true;
+      const inner = new THREE.Mesh(bunnyInnerGeo, innerEarMat);
+      inner.position.set(side * 0.15, 0.35, 0.02);
+      inner.rotation.z = -side * 0.22;
+      inner.rotation.x = -0.12;
+      headPivot.add(ear, inner);
+    }
+
+    // Iconic Wolpertinger Antlers! (cute nubs on baby, branching elemental antlers when grown)
+    const antlerMat =
+      form.stage === 'baby'
+        ? flatMat(0xa67449, 0.75)
+        : form.feature === 'crystals' || form.feature === 'aurora'
+          ? accentMat
+          : flatMat(0x8c5a32, 0.72);
+    for (const side of [-1, 1]) {
+      const stemH = form.stage === 'baby' ? 0.14 : 0.28;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, stemH, 5), antlerMat);
+      stem.position.set(side * 0.085, 0.25 + stemH * 0.4, 0.05);
+      stem.rotation.z = -side * 0.28;
+      headPivot.add(stem);
+
+      if (form.stage === 'grown') {
+        const tine = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.16, 4), accentMat);
+        tine.position.set(side * 0.14, 0.41, 0.06);
+        tine.rotation.z = -side * 0.85;
+        const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), accentMat);
+        tip.position.set(side * 0.13, 0.49, 0.05);
+        headPivot.add(tine, tip);
+      }
+    }
+  } else {
+    const earGeo = new THREE.ConeGeometry(0.095, 0.22, 4);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(earGeo, bodyMat);
+      ear.position.set(side * 0.16, 0.22, 0.01);
+      ear.rotation.z = -side * 0.32;
+      ear.castShadow = true;
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.13, 4), innerEarMat);
+      inner.position.set(side * 0.16, 0.2, 0.055);
+      inner.rotation.z = -side * 0.32;
+      headPivot.add(ear, inner);
+    }
   }
 
   // Bright expressive eyes + shine dots + sleepy eyelids
@@ -456,7 +526,7 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
     headPivot.add(eye, shine, cheek, lid);
   }
 
-  // Cute cat whiskers
+  // Cute whiskers
   const whiskerMat = flatMat(0xfdf5e4, 0.6);
   for (const side of [-1, 1]) {
     for (const wy of [-0.02, -0.06]) {
@@ -652,6 +722,25 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
         bodyPivot.add(mote);
         auroraOrbiters.push(mote);
       }
+    }
+  }
+
+  // Every Wolpertinger also has cute fluttering sparrow wings!
+  if (isWolp && !leftWing && !rightWing) {
+    const wingW = isGrown ? 0.4 : 0.3;
+    const wingGeo = new THREE.BoxGeometry(wingW, 0.045, 0.22);
+    for (const side of [-1, 1]) {
+      const wp = new THREE.Group();
+      wp.position.set(side * 0.27 * form.chubbiness, 0.46, 0.02);
+      const blade = new THREE.Mesh(wingGeo, bellyMat);
+      blade.position.set(side * (wingW * 0.48), 0, -0.02);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 4), accentMat);
+      tip.rotation.z = -side * Math.PI * 0.5;
+      tip.position.set(side * (wingW * 0.94), 0, -0.04);
+      wp.add(blade, tip);
+      bodyPivot.add(wp);
+      if (side === -1) leftWing = wp;
+      else rightWing = wp;
     }
   }
 

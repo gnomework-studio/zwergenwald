@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 
-export type BaddieKind = 'krampus' | 'frost_percht' | 'snow_goblin' | 'berggeist' | 'schneesturm';
+export type BaddieKind =
+  | 'krampus'
+  | 'frost_percht'
+  | 'snow_goblin'
+  | 'berggeist'
+  | 'schneesturm'
+  | 'toy_gremlin'
+  | 'ice_sprite';
 
 export interface BaddieRig {
   root: THREE.Group;
@@ -11,7 +18,7 @@ export interface BaddieRig {
   animate: (
     dt: number,
     time: number,
-    mode: 'PATROL' | 'CHASE' | 'STUNNED' | 'FLEEING' | 'SCARED_AWAY',
+    mode: 'PATROL' | 'CHASE' | 'STUNNED' | 'DANCING' | 'FLEEING' | 'SCARED_AWAY',
     flashTimer: number,
   ) => void;
 }
@@ -283,6 +290,87 @@ export function createBaddieRig(kind: BaddieKind): BaddieRig {
     bodyPivot.add(torso, belly, head, eyeL, eyeR, leftArm, rightArm);
   }
 
+  let windupKey: THREE.Group | null = null;
+  if (kind === 'toy_gremlin') {
+    bodyPivot.clear();
+    hitFlashMaterials.length = 0;
+    const coat = track(flat(0x7c2d6e, 0.72));
+    const trim = track(flat(0xf2c94c, 0.45));
+    const skin = track(flat(0x63a688, 0.8));
+
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.25, 7), coat);
+    body.position.y = 0.78;
+    body.castShadow = true;
+    const ruff = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.08, 5, 10), trim);
+    ruff.rotation.x = Math.PI / 2;
+    ruff.position.y = 1.32;
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.38, 1), skin);
+    head.position.set(0, 1.72, 0.05);
+    head.castShadow = true;
+    const eyeMat = flat(0xffe066, 0.15, 0xffaa00, 2.6);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), eyeMat);
+    eyeL.position.set(-0.13, 1.78, 0.36);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = 0.13;
+
+    // Two-pronged Christmas jester cap with golden jingle bells!
+    for (const side of [-1, 1]) {
+      const prong = new THREE.Mesh(
+        new THREE.ConeGeometry(0.16, 0.56, 5),
+        side === -1 ? track(flat(0xd9383a, 0.7)) : track(flat(0x217a5c, 0.7)),
+      );
+      prong.position.set(side * 0.26, 2.18, 0);
+      prong.rotation.z = -side * 0.65;
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 6), trim);
+      bell.position.set(side * 0.46, 2.38, 0);
+      bodyPivot.add(prong, bell);
+    }
+
+    // Giant spinning golden brass wind-up key on its back!
+    windupKey = new THREE.Group();
+    windupKey.position.set(0, 0.95, -0.45);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.32, 6), trim);
+    stem.rotation.x = Math.PI / 2;
+    const loopL = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.035, 5, 10), trim);
+    loopL.position.set(-0.14, 0, -0.18);
+    const loopR = loopL.clone();
+    loopR.position.x = 0.14;
+    windupKey.add(stem, loopL, loopR);
+
+    const armGeo = new THREE.CapsuleGeometry(0.11, 0.46, 4, 6);
+    leftArm = new THREE.Mesh(armGeo, coat);
+    leftArm.position.set(-0.52, 1.15, 0.15);
+    rightArm = new THREE.Mesh(armGeo, coat);
+    rightArm.position.set(0.52, 1.15, 0.15);
+
+    bodyPivot.add(body, ruff, head, eyeL, eyeR, windupKey, leftArm, rightArm);
+  } else if (kind === 'ice_sprite') {
+    bodyPivot.clear();
+    hitFlashMaterials.length = 0;
+    const iceBody = track(flat(0x52c7f2, 0.3, 0x1d88c4, 0.5));
+    const crystal = track(flat(0xd6f7ff, 0.2, 0x7ae2ff, 0.9));
+
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), iceBody);
+    core.scale.set(0.9, 1.45, 0.9);
+    core.position.y = 1.45;
+    core.castShadow = true;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.65, 5), crystal);
+    crown.position.y = 2.45;
+    const eyeMat = flat(0xffffff, 0.1, 0xaef6ff, 3.0);
+    const eyeL = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), eyeMat);
+    eyeL.position.set(-0.18, 1.72, 0.44);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = 0.18;
+
+    const armGeo = new THREE.OctahedronGeometry(0.24, 0);
+    leftArm = new THREE.Mesh(armGeo, crystal);
+    leftArm.position.set(-0.76, 1.45, 0.12);
+    rightArm = new THREE.Mesh(armGeo, crystal);
+    rightArm.position.set(0.76, 1.45, 0.12);
+
+    bodyPivot.add(core, crown, eyeL, eyeR, leftArm, rightArm);
+  }
+
   return {
     root,
     bodyPivot,
@@ -295,26 +383,40 @@ export function createBaddieRig(kind: BaddieKind): BaddieRig {
         return;
       }
       root.visible = true;
+      if (windupKey) {
+        windupKey.rotation.z = time * (mode === 'DANCING' ? 9 : 3.5);
+      }
 
       if (mode === 'FLEEING') {
         // Comical frantic arm-waving sprint!
         bodyPivot.position.y = Math.abs(Math.sin(time * 18)) * 0.35;
         bodyPivot.rotation.z = Math.sin(time * 22) * 0.18;
+        bodyPivot.rotation.y = 0;
         leftArm.rotation.x = -2.4 + Math.sin(time * 20) * 0.5;
         rightArm.rotation.x = -2.4 - Math.sin(time * 20) * 0.5;
+      } else if (mode === 'DANCING') {
+        // Goofy alpine jig when Seppi blows the Brass Alpenhorn!
+        bodyPivot.position.y = Math.abs(Math.sin(time * 11)) * 0.34;
+        bodyPivot.rotation.z = Math.sin(time * 11) * 0.24;
+        bodyPivot.rotation.y = Math.sin(time * 5.5) * 0.65;
+        leftArm.rotation.x = -2.1 + Math.sin(time * 14) * 0.6;
+        rightArm.rotation.x = -2.1 - Math.sin(time * 14) * 0.6;
       } else if (mode === 'STUNNED') {
         bodyPivot.position.y = 0.08;
         bodyPivot.rotation.z = Math.sin(time * 38) * 0.24;
+        bodyPivot.rotation.y = 0;
         leftArm.rotation.x = -1.6;
         rightArm.rotation.x = -1.6;
       } else if (mode === 'CHASE') {
         bodyPivot.position.y = Math.abs(Math.sin(time * 8.5)) * 0.16;
         bodyPivot.rotation.z = Math.sin(time * 8.5) * 0.08;
+        bodyPivot.rotation.y = 0;
         leftArm.rotation.x = -0.8 + Math.sin(time * 8.5) * 0.45;
         rightArm.rotation.x = -0.8 - Math.sin(time * 8.5) * 0.45;
       } else {
         bodyPivot.position.y = Math.abs(Math.sin(time * 4.2)) * 0.07;
         bodyPivot.rotation.z = Math.sin(time * 4.2) * 0.04;
+        bodyPivot.rotation.y = 0;
         leftArm.rotation.x = Math.sin(time * 4.2) * 0.25;
         rightArm.rotation.x = -Math.sin(time * 4.2) * 0.25;
       }

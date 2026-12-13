@@ -14,7 +14,9 @@ import { createGnomeRig, type GnomeRig } from '../assets/builders/GnomeMesh';
 import { PlayerController } from '../gameplay/PlayerController';
 import { QuestManager } from '../gameplay/QuestManager';
 import { SnowballSystem } from '../gameplay/SnowballSystem';
+import { AlpenhornSystem } from '../gameplay/AlpenhornSystem';
 import { CompanionController } from '../gameplay/CompanionController';
+import { getActivePassivePerk } from '../gameplay/CompanionManager';
 import {
   CompanionMiniGameRunner,
   type CompanionMiniGameId,
@@ -30,6 +32,8 @@ import { buildHaldenseeZone } from '../world/zones/HaldenseeZone';
 import { buildTannheimZone } from '../world/zones/TannheimZone';
 import { buildVilsalpseeZone } from '../world/zones/VilsalpseeZone';
 import { buildNeunerkoepfleZone } from '../world/zones/NeunerkoepfleZone';
+import { buildGraenAlmZone } from '../world/zones/GraenAlmZone';
+import { buildSchattwaldZone } from '../world/zones/SchattwaldZone';
 import { buildInteriorScene, type InteriorId } from '../world/zones/InteriorZones';
 import type { ZoneInstance } from '../world/ZoneBase';
 import type { GameSettings, Interactable, ZoneId } from '../types';
@@ -52,6 +56,7 @@ export class GameEngine {
   private readonly firefly = new GuidingFirefly();
   private readonly finale = new FinaleDirector();
   private readonly snowballs: SnowballSystem;
+  private readonly alpenhorn = new AlpenhornSystem();
   private readonly companionCtrl = new CompanionController();
   private readonly companionGames: CompanionMiniGameRunner;
   private readonly player = new PlayerController();
@@ -104,6 +109,7 @@ export class GameEngine {
     this.scene.add(
       this.particles.group,
       this.firefly.group,
+      this.alpenhorn.group,
       this.companionCtrl.group,
       this.companionGames.group,
     );
@@ -285,12 +291,22 @@ export class GameEngine {
         this.audio.unlock();
         const cm = this.quests.companions;
         if (act.type === 'give_egg') {
-          if (!cm.giveEgg()) {
-            this.ui.showToast('Already at max 4 companions!', 2600);
+          if (!cm.giveEgg('tatzelwurm')) {
+            this.ui.showToast('Already at max 6 companions!', 2600);
           } else if (this.activeZone) {
             this.companionCtrl.syncRig(cm, this.quests.getState().equippedScarf);
             this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
           }
+        } else if (act.type === 'give_wolp_egg') {
+          if (!cm.giveEgg('wolpertinger')) {
+            this.ui.showToast('Already at max 6 companions!', 2600);
+          } else if (this.activeZone) {
+            this.companionCtrl.syncRig(cm, this.quests.getState().equippedScarf);
+            this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
+          }
+        } else if (act.type === 'unlock_horn') {
+          this.quests.unlockAlpenhorn();
+          this.syncPlayerFromQuests();
         } else if (act.type === 'hatch_now') {
           if (!cm.hatchActiveEgg()) {
             this.ui.showToast('No egg active to hatch.', 2200);
@@ -615,6 +631,10 @@ export class GameEngine {
       case 'give_companion_egg':
         this.quests.companions.giveEgg();
         break;
+      case 'unlock_alpenhorn':
+        this.quests.unlockAlpenhorn();
+        this.syncPlayerFromQuests();
+        break;
       case 'start_companion_hide_and_seek':
         this.startCompanionMiniGame('hide_and_seek');
         break;
@@ -673,11 +693,21 @@ export class GameEngine {
     returnPos: [number, number],
   ): Promise<void> {
     const title =
-      id === 'opa_cottage' ? 'Opa Wastl’s Tree-Stump Cottage' : 'Klara’s Lebkuchen Bakery';
+      id === 'opa_cottage'
+        ? 'Opa Wastl’s Tree-Stump Cottage'
+        : id === 'klara_bakery'
+          ? 'Klara’s Lebkuchen Bakery'
+          : id === 'graen_sennerei'
+            ? 'Sennerin Frieda’s Tyrolean Sennerei'
+            : 'Meister Kaspar’s Toymaker Workshop';
     const sub =
       id === 'opa_cottage'
         ? 'Warm hearth, Wardrobe Mirror & Wanderpass Wall'
-        : 'Fresh gingerbread ovens & steaming Kinderpunsch';
+        : id === 'klara_bakery'
+          ? 'Fresh gingerbread ovens & steaming Kinderpunsch'
+          : id === 'graen_sennerei'
+            ? 'Aging Bergkäse wheels & warm Wolpertinger hayloft'
+            : 'Handcrafted Christmas toys & golden Brass Alpenhorns';
 
     await this.ui.playTransition(title, sub, () => {
       this.companionGames.stop();
@@ -722,6 +752,7 @@ export class GameEngine {
     const s = this.quests.getState();
     this.player.lanternUnlocked = s.unlockedItems.lantern;
     this.player.sledUnlocked = s.unlockedItems.sled;
+    this.player.companionPerk = getActivePassivePerk(this.quests.companions.getActive());
     if (s.unlockedItems.lantern && !this.player.lanternLit) {
       this.player.lanternLit = true;
     }
@@ -730,6 +761,7 @@ export class GameEngine {
     this.playerRig.setCosmetics(s.equippedHat, s.equippedScarf);
     this.companionCtrl.syncRig(this.quests.companions, s.equippedScarf);
     this.ui.updateCompanionHudButton(this.quests.companions.getActive());
+    this.ui.setAlpenhornUnlocked(s.unlockedItems.alpenhorn);
   }
 
   private applySettings(settings: GameSettings): void {
@@ -791,6 +823,12 @@ export class GameEngine {
         break;
       case 'neunerkoepfle':
         this.activeZone = buildNeunerkoepfleZone(ctx);
+        break;
+      case 'graen_alm':
+        this.activeZone = buildGraenAlmZone(ctx);
+        break;
+      case 'schattwald':
+        this.activeZone = buildSchattwaldZone(ctx);
         break;
       case 'zwergenwald':
       default:
@@ -911,6 +949,29 @@ export class GameEngine {
             }
             this.playerRig.setLanternVisible(this.player.lanternUnlocked, this.player.lanternLit);
           }
+          if (
+            input.alpenhornPressed &&
+            !this.bellMiniGameActive &&
+            this.quests.getState().unlockedItems.alpenhorn
+          ) {
+            if (
+              this.alpenhorn.blow(
+                this.player.position,
+                this.bus,
+                this.particles,
+                settings.reducedMotion,
+              )
+            ) {
+              this.playerRig.triggerSquash(1.22);
+              this.activeZone.onAlpenhornBlow?.(this.player.position);
+              this.activeZone.baddie?.onAlpenhornDance(
+                this.player.position,
+                this.bus,
+                this.particles,
+              );
+              this.quests.companions.onAlpenhornHeard();
+            }
+          }
           if (fb.trailStamp && (fb.surface === 'snow' || fb.surface === 'path')) {
             this.snowTrails.stamp(
               this.player.position.x,
@@ -1022,7 +1083,9 @@ export class GameEngine {
           this.particles,
           {
             inInterior: Boolean(this.activeInterior),
-            inBakery: this.activeInterior?.id === 'klara_bakery',
+            inBakery:
+              this.activeInterior?.id === 'klara_bakery' ||
+              this.activeInterior?.id === 'graen_sennerei',
             nearFire: nearFireNow,
             gnomePositions,
             reducedMotion: settings.reducedMotion,
@@ -1070,6 +1133,7 @@ export class GameEngine {
 
     this.atmosphere.update(frameDt, this.player.position, this.elapsed);
     this.firefly.update(frameDt, this.elapsed);
+    this.alpenhorn.update(frameDt);
     this.particles.update(
       frameDt,
       this.player.position,
@@ -1083,7 +1147,11 @@ export class GameEngine {
           ? 'Opa Wastl’s Tree-Stump Cottage'
           : this.activeInterior?.id === 'klara_bakery'
             ? 'Klara’s Lebkuchen Bakery'
-            : undefined;
+            : this.activeInterior?.id === 'graen_sennerei'
+              ? 'Frieda’s Tyrolean Sennerei'
+              : this.activeInterior?.id === 'schattwald_workshop'
+                ? 'Kaspar’s Toymaker Workshop'
+                : undefined;
 
       this.ui.updateHUD(
         this.activeZone.id,
