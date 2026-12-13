@@ -26,8 +26,14 @@ const VALID_ZONES: ZoneId[] = [
   'fuessener_joechle',
   'gimpelhaus',
 ];
-const VALID_HATS: HatStyle[] = ['classic', 'krampus_horns', 'edelweiss_baker', 'golden_star'];
-const VALID_SCARVES: ScarfStyle[] = ['gold', 'frost_ice', 'holly_red'];
+const VALID_HATS: HatStyle[] = [
+  'classic',
+  'krampus_horns',
+  'edelweiss_baker',
+  'golden_star',
+  'stargazer',
+];
+const VALID_SCARVES: ScarfStyle[] = ['gold', 'frost_ice', 'holly_red', 'toymaker_stripe'];
 const VALID_SPECIES: CompanionSpecies[] = ['tatzelwurm', 'wolpertinger'];
 const VALID_STAGES: CompanionStage[] = ['egg', 'baby', 'young', 'grown'];
 const VALID_ELEMENTS: CompanionElement[] = ['forest', 'frost', 'water', 'sky', 'cozy', 'aurora'];
@@ -38,6 +44,7 @@ const VALID_ACCESSORIES: CompanionAccessoryId[] = [
   'bell_collar',
   'matching_scarf',
   'edelweiss_crown',
+  'starlight_collar',
 ];
 
 export function createEmptyCompanionState(): CompanionSaveState {

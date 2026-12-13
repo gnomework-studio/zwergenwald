@@ -10,6 +10,8 @@ export const ZONE_ORDER: ZoneId[] = [
   'neunerkoepfle',
   'graen_alm',
   'schattwald',
+  'fuessener_joechle',
+  'gimpelhaus',
 ];
 
 export const ZONES: Record<ZoneId, ZoneMeta> = {

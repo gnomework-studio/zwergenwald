@@ -69,6 +69,10 @@ const GNOME_VOICE_HZ: Record<string, number> = {
   bubi: 445,
   kaspar: 280,
   mina: 575,
+  vroni: 610,
+  seppl: 375,
+  lukas: 315,
+  rosi: 525,
 };
 
 // Chapel Bell Chime frequencies (C5, D5, E5, G5)

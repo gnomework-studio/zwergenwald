@@ -871,6 +871,31 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
         crownGroup.add(flower);
       }
       headAccessoryMount.add(crownGroup);
+    } else if (accessory === 'starlight_collar') {
+      const collarGroup = new THREE.Group();
+      const strap = new THREE.Mesh(
+        new THREE.TorusGeometry(0.245, 0.044, 5, 12),
+        flatMat(0x233873, 0.62, 0x162859, 0.35),
+      );
+      strap.rotation.x = Math.PI * 0.42;
+      const starPivot = new THREE.Group();
+      starPivot.position.set(0, -0.14, 0.22);
+      const starGem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.085, 0),
+        flatMat(0xfff199, 0.2, 0xffc833, 1.9),
+      );
+      starGem.position.y = -0.05;
+      const miniGemL = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.036, 0),
+        flatMat(0x88f4ff, 0.2, 0x45d8ff, 1.5),
+      );
+      miniGemL.position.set(-0.15, 0.02, -0.04);
+      const miniGemR = miniGemL.clone();
+      miniGemR.position.x = 0.15;
+      starPivot.add(starGem);
+      collarGroup.add(strap, starPivot, miniGemL, miniGemR);
+      neckAccessoryMount.add(collarGroup);
+      animatedAccessoryPart = starPivot;
     }
   };
 
@@ -1013,6 +1038,9 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
             st.gliding || st.sledding
               ? 0.22 + Math.sin(st.time * flutFreq) * 0.18
               : -0.08 + Math.sin(st.time * flutFreq) * 0.1;
+        } else if (currentAccessory === 'starlight_collar') {
+          animatedAccessoryPart.rotation.y = st.time * 2.4;
+          animatedAccessoryPart.rotation.z = Math.sin(st.time * 3.8) * 0.12;
         }
       }
 

@@ -34,6 +34,8 @@ import { buildVilsalpseeZone } from '../world/zones/VilsalpseeZone';
 import { buildNeunerkoepfleZone } from '../world/zones/NeunerkoepfleZone';
 import { buildGraenAlmZone } from '../world/zones/GraenAlmZone';
 import { buildSchattwaldZone } from '../world/zones/SchattwaldZone';
+import { buildFuessenerJoechleZone } from '../world/zones/FuessenerJoechleZone';
+import { buildGimpelhausZone } from '../world/zones/GimpelhausZone';
 import { buildInteriorScene, type InteriorId } from '../world/zones/InteriorZones';
 import type { ZoneInstance } from '../world/ZoneBase';
 import type { GameSettings, Interactable, ZoneId } from '../types';
@@ -829,6 +831,12 @@ export class GameEngine {
         break;
       case 'schattwald':
         this.activeZone = buildSchattwaldZone(ctx);
+        break;
+      case 'fuessener_joechle':
+        this.activeZone = buildFuessenerJoechleZone(ctx);
+        break;
+      case 'gimpelhaus':
+        this.activeZone = buildGimpelhausZone(ctx);
         break;
       case 'zwergenwald':
       default:

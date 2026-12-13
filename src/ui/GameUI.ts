@@ -309,7 +309,7 @@ export class GameUI {
             <div class="sign-subtitle" style="margin-top:4px;font-style:normal;">A Tannheimer Tal Christmas</div>
           </div>
           <p class="title-desc">
-            Step into snowy North Tyrol as young gnome Seppi! Explore Nesselwängler Zwergenwald, sled down Haldensee, chime Tannheim’s bells, ride the Neunerköpfle Gondola, and befriend 14 gnomes to light the Great Valley Tree.
+            Step into snowy North Tyrol as young gnome Seppi! Explore 9 Tannheimer Tal landmarks—from Zwergenwald, Haldensee, and Tannheim to the Crystal Ice Cave and Gimpelhaus Observatory—raise cozy Waldfreunde, and befriend 22 Alpine gnomes!
           </p>
           <div class="title-buttons">
             <button class="btn-cozy gold" id="btn-continue" type="button" style="display:none;">Continue Christmas Journey</button>
@@ -1112,13 +1112,14 @@ export class GameUI {
   showFinaleSummary(state: Readonly<SaveDataV1>): void {
     const mins = Math.max(1, Math.round(state.playtimeSeconds / 60));
     const valley = VALLEY_BEACON_ZONES.filter((z) => state.litBeacons.includes(z)).length;
-    const bonus = state.litBeacons.includes('neunerkoepfle') ? ' + Bonus Summit Peak!' : '';
+    const bonusCount = state.litBeacons.filter((z) => !VALLEY_BEACON_ZONES.includes(z)).length;
+    const bonus = bonusCount > 0 ? ` + ${bonusCount} Bonus Beacon${bonusCount > 1 ? 's' : ''}!` : '';
     const totalStamps = TRAIL_STAMPS.length + COMPANION_STAMPS.length;
     this.finaleStats.innerHTML = `
       The Great Valley Tree shines over Nesselwängler Zwergenwald under the starry Tyrolean Aurora!<br/><br/>
       🏮 <strong>${valley}/4 Valley Beacons</strong>${bonus}<br/>
       🎅 <strong>${state.foundGnomes.length}/${GNOMES.length} Gnomes Met</strong> • 🔖 <strong>${state.stamps.length}/${totalStamps} Stamps</strong><br/>
-      👹 <strong>${state.scaredBaddies.length}/${BADDIE_REGISTRY.length} Folklore Baddies Scared</strong> • ⏱️ <strong>~${mins} min</strong>
+      👹 <strong>${state.scaredBaddies.length}/${BADDIE_REGISTRY.length} Baddies Scared</strong> • 🐾 <strong>${state.companions.discoveredForms.length}/${COMPANION_FORMS.length} Waldfreunde</strong> • ⏱️ <strong>~${mins} min</strong>
     `;
     this.isModalOpen = true;
     this.finaleModal.classList.add('open');
@@ -1443,7 +1444,7 @@ export class GameUI {
       // Gnomes Summary
       const gnHead = document.createElement('div');
       gnHead.className = 'scrapbook-section-title';
-      gnHead.textContent = `🎅 Tannheimer Tal Gnomes Met (${s.foundGnomes.length}/${GNOMES.length}) • ☕ Warmth Mugs/Pinecones (${s.collectedWarmthIds.length}/12)`;
+      gnHead.textContent = `🎅 Tannheimer Tal Gnomes Met (${s.foundGnomes.length}/${GNOMES.length}) • ☕ Warmth Mugs/Pinecones (${s.collectedWarmthIds.length}/14)`;
       const gnGrid = document.createElement('div');
       gnGrid.className = 'scrapbook-grid';
       for (const g of GNOMES) {

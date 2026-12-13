@@ -36,14 +36,26 @@ import {
   computeSnowballVelocity,
   sampleBallisticPoint,
   SNOWBALL_GRAVITY,
+  SnowballSystem,
 } from '../src/gameplay/SnowballSystem';
 import { ZoneBaddie } from '../src/gameplay/ZoneBaddie';
 import { PlayerController } from '../src/gameplay/PlayerController';
-import { ParticleSystem } from '../src/rendering/SnowTrailSystem';
+import { ParticleSystem, SnowTrailSystem } from '../src/rendering/SnowTrailSystem';
 import { FinaleDirector } from '../src/core/FinaleDirector';
 import { CameraRig } from '../src/rendering/CameraRig';
 import { GuidingFirefly } from '../src/rendering/GuidingFirefly';
-import { COMPANION_ACCESSORY_CATALOG } from '../src/data/wardrobe';
+import {
+  BADDIE_REGISTRY,
+  COMPANION_ACCESSORY_CATALOG,
+  HAT_CATALOG,
+  SCARF_CATALOG,
+  TRAIL_STAMPS,
+} from '../src/data/wardrobe';
+import { ZONE_ORDER } from '../src/data/zones';
+import { AssetRegistry } from '../src/assets/builders/WorldMeshes';
+import { createGnomeRig } from '../src/assets/builders/GnomeMesh';
+import { buildFuessenerJoechleZone } from '../src/world/zones/FuessenerJoechleZone';
+import { buildGimpelhausZone } from '../src/world/zones/GimpelhausZone';
 import { CottageCompanions } from '../src/gameplay/CottageCompanions';
 import { renderCompanionFormSvg } from '../src/ui/CompanionPortraits';
 import type { CompanionAccessoryId, Interactable, ScarfStyle } from '../src/types';
@@ -193,8 +205,8 @@ describe('BellChimesLogic & Dialogues', () => {
     expect(logic.active).toBe(false);
   });
 
-  it('defines all 18 gnomes across Phase A zones with contextual dialogues & SVG portraits', () => {
-    expect(GNOMES.length).toBe(18);
+  it('defines all 22 gnomes across all 9 zones with contextual dialogues & SVG portraits', () => {
+    expect(GNOMES.length).toBe(22);
     const state = createFreshSave();
     const wastlStart = buildGnomeDialogue('opa_wastl', state);
     expect(wastlStart.some((l) => l.onEnterAction === 'unlock_lantern')).toBe(true);
@@ -745,8 +757,9 @@ describe('Waldfreund Phase 3: Accessories, Field Guide, Cottage Companions & Gro
       'bell_collar',
       'matching_scarf',
       'edelweiss_crown',
+      'starlight_collar',
     ];
-    const scarves: ScarfStyle[] = ['gold', 'frost_ice', 'holly_red'];
+    const scarves: ScarfStyle[] = ['gold', 'frost_ice', 'holly_red', 'toymaker_stripe'];
 
     for (const form of grownForms) {
       const rig = createCompanionRig(form);
@@ -1032,6 +1045,169 @@ describe('Expansion v4 Phase A: Save v4, Wolpertinger, Cozy Perks, Brass Alpenho
     expect(buildGnomeDialogue('mina', state).length).toBeGreaterThan(0);
   });
 });
+
+describe('Expansion v4 Phase B & C: Füssener Jöchle Ice Cave, Gimpelhaus Observatory & Cosmetics', () => {
+  it('registers all 9 Tannheimer Tal zones, 9 Trail Stamps, 7 Folklore Baddies, and 22 Gnomes', () => {
+    expect(ZONE_ORDER.length).toBe(9);
+    expect(ZONE_ORDER).toContain('fuessener_joechle');
+    expect(ZONE_ORDER).toContain('gimpelhaus');
+    expect(TRAIL_STAMPS.length).toBe(9);
+    expect(BADDIE_REGISTRY.length).toBe(7);
+    expect(GNOMES.length).toBe(22);
+
+    const state = createFreshSave();
+    expect(buildGnomeDialogue('vroni', state).length).toBeGreaterThan(0);
+    expect(buildGnomeDialogue('seppl', state).length).toBeGreaterThan(0);
+    expect(buildGnomeDialogue('lukas', state).length).toBeGreaterThan(0);
+    expect(buildGnomeDialogue('rosi', state).length).toBeGreaterThan(0);
+  });
+
+  const withMockCanvas = (fn: () => void) => {
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const noop = () => {};
+    const mockCtx = new Proxy(
+      {
+        createLinearGradient: () => ({ addColorStop: noop }),
+        createRadialGradient: () => ({ addColorStop: noop }),
+        measureText: () => ({ width: 50 }),
+      },
+      {
+        get(target, prop) {
+          if (prop in target) return (target as Record<PropertyKey, unknown>)[prop];
+          return noop;
+        },
+        set() {
+          return true;
+        },
+      },
+    );
+    (globalThis as { document?: unknown }).document = {
+      createElement: () => ({
+        width: 128,
+        height: 128,
+        getContext: () => mockCtx,
+      }),
+    };
+    try {
+      fn();
+    } finally {
+      if (prevDoc === undefined) {
+        delete (globalThis as { document?: unknown }).document;
+      } else {
+        (globalThis as { document?: unknown }).document = prevDoc;
+      }
+    }
+  };
+
+  it('builds Füssener Jöchle Ice Cave and harmonizes all 3 crystal arches via Brass Alpenhorn to light the ridge beacon', () => {
+    withMockCanvas(() => {
+      const bus = new EventBus();
+      const sm = new SaveManager(new MemoryStorage());
+      const qm = new QuestManager(sm, bus);
+      const particles = new ParticleSystem();
+      const snowTrails = new SnowTrailSystem(144);
+      const snowballs = new SnowballSystem(bus, particles);
+      const registry = new AssetRegistry();
+
+      const zone = buildFuessenerJoechleZone({
+        registry,
+        quests: qm,
+        bus,
+        particles,
+        snowTrails,
+        snowballs,
+      });
+      expect(zone.id).toBe('fuessener_joechle');
+      expect(zone.baddie?.config.id).toBe('fj_ice_sprite');
+      expect(qm.getState().litBeacons.includes('fuessener_joechle')).toBe(false);
+
+      // Blow Alpenhorn near all 3 crystal arches inside the Ice Cave
+      zone.onAlpenhornBlow?.(new THREE.Vector3(-7.5, 0, -13.0));
+      zone.onAlpenhornBlow?.(new THREE.Vector3(0, 0, -22.5));
+      zone.onAlpenhornBlow?.(new THREE.Vector3(7.5, 0, -13.0));
+      expect(qm.getState().litBeacons.includes('fuessener_joechle')).toBe(true);
+      zone.dispose();
+    });
+  });
+
+  it('builds Gimpelhaus Observatory as a baddie-free sanctuary, awakens 3 constellations, and boosts Aurora shimmer', () => {
+    withMockCanvas(() => {
+      const bus = new EventBus();
+      const sm = new SaveManager(new MemoryStorage());
+      const qm = new QuestManager(sm, bus);
+      qm.thawTrailSign();
+      qm.companions.giveEgg('wolpertinger');
+      qm.companions.hatchActiveEgg();
+      const pet = qm.companions.getActive()!;
+      const beforeSky = pet.affinities.sky;
+
+      const particles = new ParticleSystem();
+      const snowTrails = new SnowTrailSystem(138);
+      const snowballs = new SnowballSystem(bus, particles);
+      const registry = new AssetRegistry();
+
+      const zone = buildGimpelhausZone({
+        registry,
+        quests: qm,
+        bus,
+        particles,
+        snowTrails,
+        snowballs,
+      });
+      expect(zone.id).toBe('gimpelhaus');
+      expect(zone.baddie).toBeUndefined(); // Peaceful sanctuary!
+      expect(qm.getState().litBeacons.includes('gimpelhaus')).toBe(false);
+
+      // Blow Alpenhorn at all 3 stargazing pedestals
+      zone.onAlpenhornBlow?.(new THREE.Vector3(-10.0, 0, 1.5));
+      zone.onAlpenhornBlow?.(new THREE.Vector3(0, 0, -18.5));
+      zone.onAlpenhornBlow?.(new THREE.Vector3(10.0, 0, -5.5));
+      expect(qm.getState().litBeacons.includes('gimpelhaus')).toBe(true);
+      expect(pet.affinities.sky).toBeGreaterThan(beforeSky);
+      expect(pet.affinities.forest).toBeGreaterThan(0);
+      zone.dispose();
+    });
+  });
+
+  it('unlocks, equips, renders, and persists Phase C cosmetics (stargazer hat, toymaker scarf, starlight collar)', () => {
+    const bus = new EventBus();
+    const sm = new SaveManager(new MemoryStorage());
+    const qm = new QuestManager(sm, bus);
+
+    const stargazer = HAT_CATALOG.find((h) => h.id === 'stargazer')!;
+    const toymakerScarf = SCARF_CATALOG.find((s) => s.id === 'toymaker_stripe')!;
+    const starlightCollar = COMPANION_ACCESSORY_CATALOG.find((a) => a.id === 'starlight_collar')!;
+
+    expect(stargazer.isUnlocked(qm.getState())).toBe(false);
+    expect(toymakerScarf.isUnlocked(qm.getState())).toBe(false);
+    expect(starlightCollar.isUnlocked(qm.getState())).toBe(false);
+
+    qm.lightBeacon('gimpelhaus');
+    qm.lightBeacon('schattwald');
+    expect(stargazer.isUnlocked(qm.getState())).toBe(true);
+    expect(toymakerScarf.isUnlocked(qm.getState())).toBe(true);
+    expect(starlightCollar.isUnlocked(qm.getState())).toBe(true);
+
+    qm.equipHat('stargazer');
+    qm.equipScarf('toymaker_stripe');
+    qm.thawTrailSign();
+    qm.companions.giveEgg('wolpertinger');
+    qm.companions.hatchActiveEgg();
+    expect(qm.companions.equipAccessory('starlight_collar')).toBe(true);
+
+    // Verify 3D GnomeRig renders stargazer + toymaker_stripe cleanly
+    const gnomeRig = createGnomeRig({ withLantern: true });
+    gnomeRig.setCosmetics('stargazer', 'toymaker_stripe');
+    gnomeRig.animate(1 / 60, 2.0, 'GROUNDED', 1.2);
+
+    // Verify SaveManager round-trip preserves all Phase C cosmetics
+    const roundTripped = migrateSave(JSON.parse(sm.exportJson(qm.getState())));
+    expect(roundTripped.equippedHat).toBe('stargazer');
+    expect(roundTripped.equippedScarf).toBe('toymaker_stripe');
+    expect(roundTripped.companions.owned[0].accessory).toBe('starlight_collar');
+  });
+});
+
 
 
 

@@ -216,4 +216,52 @@ export const GNOMES: readonly GnomeDefinition[] = [
     isPeeking: true,
     facingYaw: -0.8,
   },
+
+  // Zone 8: Füssener Jöchle & Crystal Ice Cave (Explorer Wing)
+  {
+    id: 'vroni',
+    name: 'Kristall-Vroni',
+    role: 'Ice Cave Icicle Musician',
+    zone: 'fuessener_joechle',
+    position: [-5.0, -5.5],
+    hatColor: 0x3ec6e8,
+    coatColor: 0x1d5f78,
+    beardColor: 0xf0fbff,
+    facingYaw: 0.4,
+  },
+  {
+    id: 'seppl',
+    name: 'Seppl the Ridge Skier',
+    role: 'Panoramic Sled Trail Guide',
+    zone: 'fuessener_joechle',
+    position: [7.5, 27.5],
+    hatColor: 0xd9383a,
+    coatColor: 0x2a6e54,
+    beardColor: 0xf7f2e8,
+    facingYaw: -0.7,
+  },
+
+  // Zone 9: Gimpelhaus Starlight Observatory (Explorer Wing Sanctuary)
+  {
+    id: 'lukas',
+    name: 'Sternen-Lukas',
+    role: 'Alpine Starlight Astronomer',
+    zone: 'gimpelhaus',
+    position: [-5.5, -6.5],
+    hatColor: 0x2b3e82,
+    coatColor: 0x233363,
+    beardColor: 0xf8f3e4,
+    facingYaw: 0.5,
+  },
+  {
+    id: 'rosi',
+    name: 'Rosi the Hut Host',
+    role: 'Gimpelhaus Fireplace Keeper',
+    zone: 'gimpelhaus',
+    position: [8.5, 16.5],
+    hatColor: 0xd94848,
+    coatColor: 0x7a3b4e,
+    beardColor: 0xf7e8d0,
+    facingYaw: -0.6,
+  },
 ];

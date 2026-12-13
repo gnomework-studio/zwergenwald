@@ -18,6 +18,7 @@ export const SCARF_HEX_MAP: Record<ScarfStyle, number> = {
   gold: 0xf2c94c,
   frost_ice: 0x8de2ff,
   holly_red: 0xd9383a,
+  toymaker_stripe: 0xe84a5f,
 };
 
 export interface TrailStampDef {
@@ -70,6 +71,18 @@ export const TRAIL_STAMPS: readonly TrailStampDef[] = [
     name: 'Schattwald Covered Bridge Stamp',
     subtitle: 'Carved wooden post beside the historic snow-roofed timber bridge',
   },
+  {
+    id: 'stamp_fuessener_joechle',
+    zone: 'fuessener_joechle',
+    name: 'Füssener Jöchle Crystal Stamp',
+    subtitle: 'Carved wooden post outside the turquoise Crystal Ice Cave',
+  },
+  {
+    id: 'stamp_gimpelhaus',
+    zone: 'gimpelhaus',
+    name: 'Gimpelhaus Starlight Stamp',
+    subtitle: 'Carved wooden post on the starlight observatory deck',
+  },
 ];
 
 export interface CompanionStampDef {
@@ -113,6 +126,7 @@ export const BADDIE_REGISTRY: readonly { id: string; name: string; zone: ZoneId 
   { id: 'vs_eis_riese', name: 'Eis-Riese', zone: 'vilsalpsee' },
   { id: 'nk_schneesturm', name: 'Schneesturm-Geist', zone: 'neunerkoepfle' },
   { id: 'sw_toy_gremlin', name: 'Spielzeug-Kobold', zone: 'schattwald' },
+  { id: 'fj_ice_sprite', name: 'Eis-Wichtel', zone: 'fuessener_joechle' },
 ];
 
 export const HAT_CATALOG: readonly CosmeticItem<HatStyle>[] = [
@@ -146,6 +160,16 @@ export const HAT_CATALOG: readonly CosmeticItem<HatStyle>[] = [
     unlockHint: 'Sign the Giant Wooden Gipfelbuch atop Neunerköpfle',
     isUnlocked: (s) => s.gipfelbuchSigned || s.stamps.includes('stamp_neunerkoepfle'),
   },
+  {
+    id: 'stargazer',
+    name: 'Alpine Star-Gazer Hat',
+    description: 'Midnight-blue observatory cap twinkling with tiny golden constellations.',
+    unlockHint: 'Light the Gimpelhaus Beacon or collect the Gimpelhaus / Füssener Jöchle Stamp',
+    isUnlocked: (s) =>
+      s.litBeacons.includes('gimpelhaus') ||
+      s.stamps.includes('stamp_gimpelhaus') ||
+      s.stamps.includes('stamp_fuessener_joechle'),
+  },
 ];
 
 export const SCARF_CATALOG: readonly CosmeticItem<ScarfStyle>[] = [
@@ -170,6 +194,16 @@ export const SCARF_CATALOG: readonly CosmeticItem<ScarfStyle>[] = [
     description: 'Bright crimson Christmas scarf awarded to seasoned trail hikers.',
     unlockHint: 'Collect 3 or more Trail Stamps',
     isUnlocked: (s) => s.stamps.length >= 3,
+  },
+  {
+    id: 'toymaker_stripe',
+    name: 'Toymaker’s Striped Scarf',
+    description: 'Festive ruby-and-gold striped scarf stitched in Meister Kaspar’s Workshop.',
+    unlockHint: 'Light the Schattwald Beacon, scare Spielzeug-Kobold, or collect the Schattwald Stamp',
+    isUnlocked: (s) =>
+      s.litBeacons.includes('schattwald') ||
+      s.scaredBaddies.includes('sw_toy_gremlin') ||
+      s.stamps.includes('stamp_schattwald'),
   },
 ];
 
@@ -220,6 +254,20 @@ export const COMPANION_ACCESSORY_CATALOG: readonly CosmeticItem<CompanionAccesso
       s.companions.unlockedAccessories.includes('edelweiss_crown') ||
       s.companions.owned.some((c) => c.stage === 'grown') ||
       s.litBeacons.length >= 2,
+  },
+  {
+    id: 'starlight_collar',
+    name: 'Starlight Aurora Collar',
+    description: 'Midnight-blue velvet collar twinkling with a miniature golden constellation star.',
+    unlockHint: 'Light any Explorer Wing beacon, scare Eis-Wichtel, or collect 5+ Stamps',
+    isUnlocked: (s) =>
+      s.companions.unlockedAccessories.includes('starlight_collar') ||
+      s.stamps.length >= 5 ||
+      s.scaredBaddies.includes('fj_ice_sprite') ||
+      s.litBeacons.includes('graen_alm') ||
+      s.litBeacons.includes('schattwald') ||
+      s.litBeacons.includes('fuessener_joechle') ||
+      s.litBeacons.includes('gimpelhaus'),
   },
 ];
 

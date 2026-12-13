@@ -531,6 +531,88 @@ export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): Dialogue
       ];
     }
 
+    case 'vroni': {
+      if (state.litBeacons.includes('fuessener_joechle')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Kristall-Vroni',
+            text: 'Listen to the turquoise Crystal Ice Cave sing! Every icicle arch is humming in golden harmony thanks to you, Seppi!',
+          },
+        ];
+      }
+      const hornTip = state.unlockedItems.alpenhorn
+        ? 'Walk beneath the 3 turquoise Crystal Arches inside the Ice Cave and blow your Brass Alpenhorn [H] (or tap 🎺 Horn) to harmonize them!'
+        : 'Walk beneath the 3 turquoise Crystal Arches inside the Ice Cave and chime them (or bring Meister Kaspar’s Brass Alpenhorn from Schattwald to make them echo!)';
+      return [
+        {
+          id: 'start',
+          speaker: 'Kristall-Vroni',
+          text: 'Berg Heil, Seppi! Welcome to the Füssener Jöchle Crystal Ice Cave—our hollow glacier icicles sing like Christmas bells!',
+          nextId: 'puzzle',
+        },
+        {
+          id: 'puzzle',
+          speaker: 'Kristall-Vroni',
+          text: hornTip,
+        },
+      ];
+    }
+
+    case 'seppl': {
+      return [
+        {
+          id: 'start',
+          speaker: 'Seppl the Ridge Skier',
+          text: 'Servus from the sunny ridge of Füssener Jöchle! Hop on your wooden sled [Shift / 🛷] and launch off our panoramic snow jumps!',
+          nextId: 'sprite',
+        },
+        {
+          id: 'sprite',
+          speaker: 'Seppl the Ridge Skier',
+          text: 'A playful Eis-Wichtel skates along the upper ridge—give it a Brass Alpenhorn toot to watch it jig, or bonk it with 3 snowballs to send it giggling off!',
+        },
+      ];
+    }
+
+    case 'lukas': {
+      if (state.litBeacons.includes('gimpelhaus')) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Sternen-Lukas',
+            text: 'Look up above the jagged Gimpel peaks! The Alpine Star, the Sledding Bear, and the Golden Tatzelwurm constellations are shining over all of North Tyrol! Try on your new Alpine Star-Gazer Hat in the Wardrobe!',
+          },
+        ];
+      }
+      const hornTip = state.unlockedItems.alpenhorn
+        ? 'Stand beside each of the 3 Starlight Pedestals across the Aurora Sky-Bridge and blow your Brass Alpenhorn [H] (or tap 🎺 Horn) to wake the Christmas constellations!'
+        : 'Step up to each of the 3 Starlight Pedestals across the Aurora Sky-Bridge to tune them—or blow Meister Kaspar’s Brass Alpenhorn to light them up with golden music!';
+      return [
+        {
+          id: 'start',
+          speaker: 'Sternen-Lukas',
+          text: 'Guten Abend, Seppi! Welcome to peaceful Gimpelhaus Observatory—no cheeky baddies up here beneath the stars, only warm firelight and aurora skies!',
+          nextId: 'stars',
+        },
+        {
+          id: 'stars',
+          speaker: 'Sternen-Lukas',
+          text: hornTip,
+        },
+      ];
+    }
+
+    case 'rosi': {
+      return [
+        {
+          id: 'start',
+          speaker: 'Rosi the Hut Host',
+          text: 'Griaß di, Seppi! Warm your mittens by our crackling Gimpelhaus fireplace deck—your Waldfreund loves the cozy mountain glow too! Don’t miss our Starlight Cinnamon Cocoa and carved Trail Stamp!',
+        },
+      ];
+    }
+
     default:
       return [
         {
@@ -583,6 +665,22 @@ function buildPostFinaleDialogue(gnomeId: string): DialogueLine[] {
     mina: [
       'Mina',
       'Every lantern along Schattwald Covered Bridge is glowing extra bright tonight!',
+    ],
+    vroni: [
+      'Kristall-Vroni',
+      'The Füssener Jöchle Crystal Ice Cave echoes with Christmas cheer tonight—blow your Brass Alpenhorn inside anytime!',
+    ],
+    seppl: [
+      'Seppl the Ridge Skier',
+      'Powder snow under starlight on Füssener Jöchle—what a grand Tyrolean Christmas Eve!',
+    ],
+    lukas: [
+      'Sternen-Lukas',
+      'Through my brass telescope at Gimpelhaus, the constellations and the Great Valley Tree shine like twin galaxies!',
+    ],
+    rosi: [
+      'Rosi the Hut Host',
+      'The hearth at Gimpelhaus stays crackling all Christmas night for you and your Waldfreund, Seppi!',
     ],
   };
   const [speaker, text] = quips[gnomeId] ?? [

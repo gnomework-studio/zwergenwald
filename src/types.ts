@@ -17,9 +17,14 @@ export type QualityLevel = 'low' | 'medium' | 'high';
 
 export type TouchMode = 'auto' | 'on' | 'off';
 
-export type HatStyle = 'classic' | 'krampus_horns' | 'edelweiss_baker' | 'golden_star';
+export type HatStyle =
+  | 'classic'
+  | 'krampus_horns'
+  | 'edelweiss_baker'
+  | 'golden_star'
+  | 'stargazer';
 
-export type ScarfStyle = 'gold' | 'frost_ice' | 'holly_red';
+export type ScarfStyle = 'gold' | 'frost_ice' | 'holly_red' | 'toymaker_stripe';
 
 export type CompanionSpecies = 'tatzelwurm' | 'wolpertinger';
 
@@ -36,7 +41,8 @@ export type CompanionAccessoryId =
   | 'tyrolean_hat'
   | 'bell_collar'
   | 'matching_scarf'
-  | 'edelweiss_crown';
+  | 'edelweiss_crown'
+  | 'starlight_collar';
 
 export type CompanionFoodId =
   | 'lebkuchen'
