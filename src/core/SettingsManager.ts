@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   musicVolume: 0.6,
   sfxVolume: 0.85,
   touchMode: 'auto',
+  cameraMode: 'follow',
   reducedMotion: false,
   uiScale: 1,
 };

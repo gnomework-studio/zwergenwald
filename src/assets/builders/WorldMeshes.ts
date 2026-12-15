@@ -3,6 +3,9 @@ import {
   createChaletWindowTexture,
   createDirectionalSignTexture,
   createZwergenwaldSignTexture,
+  getPlasterTimberTexture,
+  getStoneMasonryTexture,
+  getTimberPlankTexture,
 } from '../CanvasTextures';
 import { createGlowHalo } from './CozyDetails';
 
@@ -42,7 +45,8 @@ const matFlat = (color: number, roughness = 0.85, metalness = 0.05) =>
 
 /**
  * Creates a high-performance InstancedMesh Alpine Spruce forest echoing the
- * dark teal-green pine silhouettes on the Nesselwängler Zwergenwald sign.
+ * dark teal-green pine silhouettes on the Nesselwängler Zwergenwald sign,
+ * complete with snow-draped bough caps and painterly evergreen variation.
  */
 export function createInstancedSpruceForest(
   trees: Array<{ x: number; y: number; z: number; scale: number; rot: number; tint?: number }>,
@@ -51,60 +55,82 @@ export function createInstancedSpruceForest(
   const count = trees.length;
   if (count === 0) return group;
 
-  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.36, 2.6, 6);
+  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 2.6, 7);
   trunkGeo.translate(0, 1.3, 0);
-  const trunkMat = matFlat(0x63452d, 0.95);
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x7a5436,
+    map: getTimberPlankTexture(),
+    roughness: 0.92,
+  });
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
   trunks.castShadow = true;
   trunks.receiveShadow = true;
 
-  const tier1Geo = new THREE.ConeGeometry(2.05, 3.3, 7);
+  const tier1Geo = new THREE.ConeGeometry(2.12, 3.35, 8);
   tier1Geo.translate(0, 3.2, 0);
-  const tier2Geo = new THREE.ConeGeometry(1.55, 2.9, 7);
+  const tier2Geo = new THREE.ConeGeometry(1.62, 2.95, 8);
   tier2Geo.translate(0, 5.1, 0);
-  const tier3Geo = new THREE.ConeGeometry(0.95, 2.2, 7);
-  tier3Geo.translate(0, 6.7, 0);
+  const tier3Geo = new THREE.ConeGeometry(1.02, 2.25, 8);
+  tier3Geo.translate(0, 6.72, 0);
 
   const foliageMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.88,
+    roughness: 0.86,
     flatShading: true,
   });
 
-  const snowCapGeo = new THREE.ConeGeometry(1.02, 1.3, 7);
-  snowCapGeo.translate(0, 7.22, 0);
-  const snowMat = matFlat(0xf2f7fc, 0.82);
+  // Pillowy snow-draped bough caps across all 3 spruce tiers
+  const snowCap1Geo = new THREE.ConeGeometry(1.76, 1.15, 8);
+  snowCap1Geo.translate(0, 4.38, 0);
+  const snowCap2Geo = new THREE.ConeGeometry(1.36, 1.08, 8);
+  snowCap2Geo.translate(0, 6.12, 0);
+  const snowCap3Geo = new THREE.ConeGeometry(1.04, 1.32, 8);
+  snowCap3Geo.translate(0, 7.26, 0);
+  const snowMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f9ff,
+    roughness: 0.78,
+    flatShading: false,
+  });
 
   const tier1 = new THREE.InstancedMesh(tier1Geo, foliageMat, count);
   const tier2 = new THREE.InstancedMesh(tier2Geo, foliageMat, count);
   const tier3 = new THREE.InstancedMesh(tier3Geo, foliageMat, count);
-  const caps = new THREE.InstancedMesh(snowCapGeo, snowMat, count);
+  const cap1 = new THREE.InstancedMesh(snowCap1Geo, snowMat, count);
+  const cap2 = new THREE.InstancedMesh(snowCap2Geo, snowMat, count);
+  const cap3 = new THREE.InstancedMesh(snowCap3Geo, snowMat, count);
   tier1.castShadow = true;
   tier2.castShadow = true;
   tier3.castShadow = true;
+  tier1.receiveShadow = true;
+  tier2.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  const palette = [0x1b6659, 0x16594c, 0x227864, 0x1e6e5c];
+  const palette = [0x1b6659, 0x15574b, 0x247d67, 0x1f6b64, 0x2a7a5c, 0x1e5c62];
 
   trees.forEach((t, i) => {
     dummy.position.set(t.x, t.y - 0.15, t.z);
-    dummy.rotation.set(0, t.rot, 0);
+    // Subtle organic wind-lean so the forest feels handcrafted, not grid-rigid
+    const tiltX = Math.sin(i * 1.9) * 0.032;
+    const tiltZ = Math.cos(i * 2.3) * 0.032;
+    dummy.rotation.set(tiltX, t.rot, tiltZ);
     dummy.scale.setScalar(t.scale);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
     tier1.setMatrixAt(i, dummy.matrix);
     tier2.setMatrixAt(i, dummy.matrix);
     tier3.setMatrixAt(i, dummy.matrix);
-    caps.setMatrixAt(i, dummy.matrix);
+    cap1.setMatrixAt(i, dummy.matrix);
+    cap2.setMatrixAt(i, dummy.matrix);
+    cap3.setMatrixAt(i, dummy.matrix);
 
     color.setHex(t.tint ?? palette[i % palette.length]);
     tier1.setColorAt(i, color);
-    tier2.setColorAt(i, color.clone().offsetHSL(0, 0.02, 0.03));
-    tier3.setColorAt(i, color.clone().offsetHSL(0, 0.03, 0.06));
+    tier2.setColorAt(i, color.clone().offsetHSL(0, 0.02, 0.035));
+    tier3.setColorAt(i, color.clone().offsetHSL(0, 0.03, 0.07));
   });
 
-  group.add(trunks, tier1, tier2, tier3, caps);
+  group.add(trunks, tier1, tier2, tier3, cap1, cap2, cap3);
   return group;
 }
 
@@ -430,9 +456,26 @@ export function createLanternShrine(isMajorBeacon = false): {
  */
 export function createTyroleanChalet(registry: AssetRegistry, width = 7, depth = 6): THREE.Group {
   const group = new THREE.Group();
-  const plaster = matFlat(0xf5ead4, 0.88);
-  const timber = matFlat(0x6e4728, 0.9);
-  const snowMat = matFlat(0xf4f8fc, 0.84);
+  const plaster = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: getPlasterTimberTexture(),
+    roughness: 0.86,
+  });
+  const timber = new THREE.MeshStandardMaterial({
+    color: 0x9c6b40,
+    map: getTimberPlankTexture(),
+    roughness: 0.88,
+  });
+  const stoneChimney = new THREE.MeshStandardMaterial({
+    color: 0x9ca4ad,
+    map: getStoneMasonryTexture(),
+    roughness: 0.92,
+  });
+  const snowMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f9ff,
+    roughness: 0.78,
+    flatShading: false,
+  });
 
   const lower = new THREE.Mesh(new THREE.BoxGeometry(width, 2.6, depth), plaster);
   lower.position.y = 1.3;
@@ -460,8 +503,8 @@ export function createTyroleanChalet(registry: AssetRegistry, width = 7, depth =
     map: registry.getWindowTexture(),
     emissive: 0xffa638,
     emissiveMap: registry.getWindowTexture(),
-    emissiveIntensity: 0.9,
-    roughness: 0.4,
+    emissiveIntensity: 1.05,
+    roughness: 0.38,
   });
 
   for (const wx of [-width * 0.26, width * 0.26]) {
@@ -472,23 +515,27 @@ export function createTyroleanChalet(registry: AssetRegistry, width = 7, depth =
     group.add(win, winUp);
   }
 
+  // Warm cozy window light pool cast onto the snow outside the chalet front
+  const snowPool = createGlowHalo(0xffbe5c, Math.max(width, 6) * 0.9, 0.32);
+  snowPool.position.set(0, 0.25, depth * 0.5 + 1.45);
+
   // Festive red door with Christmas pine wreath
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.9, 0.14), matFlat(0x9b2c2e));
   door.position.set(0, 0.95, depth * 0.5 + 0.04);
   const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.07, 5, 10), matFlat(0x1b6e58));
   wreath.position.set(0, 1.35, depth * 0.5 + 0.14);
 
-  // Carved Tyrolean wooden balcony + snowy rail + chimney
+  // Carved Tyrolean wooden balcony + snowy rail + stone chimney
   const balcony = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.2, 1.05), timber);
   balcony.position.set(0, 2.55, depth * 0.5 + 0.42);
   const rail = new THREE.Mesh(new THREE.BoxGeometry(width + 0.55, 0.55, 0.12), timber);
   rail.position.set(0, 2.9, depth * 0.5 + 0.88);
   const flowerBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.34), matFlat(0x9b2c2e));
   flowerBox.position.set(0, 3.16, depth * 0.5 + 0.94);
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 0.95), matFlat(0x7c7672));
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.2, 0.95), stoneChimney);
   chimney.position.set(width * 0.22, 6.2, -depth * 0.15);
 
-  group.add(lower, upper, roof, snowRoof, door, wreath, balcony, rail, flowerBox, chimney);
+  group.add(lower, upper, roof, snowRoof, snowPool, door, wreath, balcony, rail, flowerBox, chimney);
   return group;
 }
 

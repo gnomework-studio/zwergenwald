@@ -3,6 +3,7 @@ import type { CompanionFormDef } from '../../data/companions';
 import type { CompanionAccessoryId, ScarfStyle } from '../../types';
 import { SCARF_HEX_MAP } from '../../data/wardrobe';
 import { createGlowHalo } from './CozyDetails';
+import { getContactShadowTexture } from '../CanvasTextures';
 
 export interface CompanionAnimState {
   dt: number;
@@ -221,6 +222,24 @@ function makeEmoteSprite(kind: 'heart' | 'zzz'): THREE.Sprite {
  */
 export function createCompanionRig(form: CompanionFormDef): CompanionRig {
   const root = new THREE.Group();
+
+  // Soft grounded alpine contact shadow disc beneath companion / egg
+  const contactTex = getContactShadowTexture();
+  if (contactTex) {
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.95),
+      new THREE.MeshBasicMaterial({
+        map: contactTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.72,
+      }),
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.02;
+    root.add(contactShadow);
+  }
+
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
@@ -229,6 +248,14 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
       color,
       roughness,
       flatShading: true,
+      emissive,
+      emissiveIntensity,
+    });
+  const softMat = (color: number, roughness = 0.72, emissive = 0x000000, emissiveIntensity = 0) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness,
+      flatShading: false,
       emissive,
       emissiveIntensity,
     });
@@ -356,13 +383,13 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
         color: 0xffffff,
         map: getGingerbreadTexture(),
         roughness: 0.72,
-        flatShading: true,
+        flatShading: false,
         emissive: form.emissiveColor,
         emissiveIntensity: form.emissiveIntensity,
       })
-    : flatMat(form.bodyColor, 0.72, form.emissiveColor, form.emissiveIntensity);
+    : softMat(form.bodyColor, 0.7, form.emissiveColor, form.emissiveIntensity);
 
-  const bellyMat = flatMat(form.bellyColor, 0.82);
+  const bellyMat = softMat(form.bellyColor, 0.8);
   const accentMat = flatMat(
     form.accentColor,
     form.feature === 'crystals' ? 0.3 : 0.68,

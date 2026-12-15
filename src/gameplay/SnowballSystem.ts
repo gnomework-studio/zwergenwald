@@ -15,6 +15,7 @@ export interface SnowballTarget {
 export const SNOWBALL_GRAVITY = 12.5;
 export const SNOWBALL_MIN_SPEED = 12.0;
 export const SNOWBALL_MAX_SPEED = 24.0;
+export const SNOWBALL_AUTO_AIM_RANGE = 26.0;
 
 /**
  * Pure ballistic helper used by both the live 3D aim arc preview and actual thrown snowballs.
@@ -45,19 +46,51 @@ export function sampleBallisticPoint(
 }
 
 /**
- * Global snowball aiming arc visualizer + projectile simulation shared across all 4 Tannheimer Tal zones.
- * Hold [F] (or Right-Click / mobile Aim button) to show the 3D trajectory arc, steer with A/D/W/S or mouse,
- * and release [F] (or press Left-Click / T) to throw!
+ * Solves an accurate, kid-friendly parabolic throw from origin to targetPos under SNOWBALL_GRAVITY.
+ */
+export function solveBallisticThrow(
+  origin: THREE.Vector3,
+  targetPos: THREE.Vector3,
+): { yaw: number; pitch: number; speed: number; velocity: THREE.Vector3 } {
+  const dx = targetPos.x - origin.x;
+  const dz = targetPos.z - origin.z;
+  const dy = targetPos.y - origin.y;
+  const horiz = Math.max(0.8, Math.hypot(dx, dz));
+  const yaw = Math.atan2(dx, dz);
+
+  const horizSpeed = THREE.MathUtils.clamp(
+    11.5 + horiz * 0.52,
+    SNOWBALL_MIN_SPEED * 0.85,
+    SNOWBALL_MAX_SPEED * 0.92,
+  );
+  const flightT = Math.max(0.16, horiz / horizSpeed);
+  const vx = dx / flightT;
+  const vz = dz / flightT;
+  const vy = (dy + 0.5 * SNOWBALL_GRAVITY * flightT * flightT) / flightT;
+
+  const velocity = new THREE.Vector3(vx, vy, vz);
+  const speed = THREE.MathUtils.clamp(velocity.length(), SNOWBALL_MIN_SPEED, SNOWBALL_MAX_SPEED);
+  const pitch = THREE.MathUtils.clamp(Math.atan2(vy, Math.hypot(vx, vz)), 0.08, 0.78);
+  return { yaw, pitch, speed, velocity };
+}
+
+/**
+ * Global snowball aiming arc visualizer + kid-friendly auto-aim & projectile simulation.
+ * - Quick Tap [F] / [T] / Mobile ❄️ Snow: instantly auto-aims toward the nearest active baddie or target!
+ * - Hold [F] / Right-Click / Mobile ❄️ Snow: shows the 3D trajectory arc with gentle target magnetism
+ *   and a glowing golden Lock-On Ring!
  */
 export class SnowballSystem {
   public readonly group = new THREE.Group();
   public isAiming = false;
+  public isLockedOn = false;
   public aimYaw = 0;
-  public aimPitch = 0.32; // Radians upward (0.12 .. 0.78)
+  public aimPitch = 0.32; // Radians upward (0.08 .. 0.78)
   public aimSpeed = 19.5;
 
   private readonly arcDots: THREE.Mesh[] = [];
   private readonly reticle: THREE.Mesh;
+  private readonly lockRing: THREE.Group;
   private readonly snowballs: Array<{
     mesh: THREE.Mesh;
     vel: THREE.Vector3;
@@ -71,6 +104,10 @@ export class SnowballSystem {
   private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly tmpHit = new THREE.Vector3();
   private throwCooldown = 0;
+  private aimHoldSeconds = 0;
+  private lockFlashTimer = 0;
+  private lockFlashPos = new THREE.Vector3();
+  private elapsed = 0;
   private onSnowballLandedCb: ((pos: THREE.Vector3) => void) | null = null;
 
   constructor(bus: EventBus, particles: ParticleSystem) {
@@ -104,6 +141,34 @@ export class SnowballSystem {
     this.reticle.rotation.x = -Math.PI / 2;
     this.reticle.visible = false;
     this.group.add(this.reticle);
+
+    // Glowing 3D Lock-On Ring hovering around an assisted target (baddie or Snowball Toss ring!)
+    this.lockRing = new THREE.Group();
+    const outer = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.16, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0x8beeff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthTest: false,
+      }),
+    );
+    outer.rotation.x = -Math.PI / 2;
+    const inner = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.68, 16),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe67a,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        depthTest: false,
+      }),
+    );
+    inner.rotation.x = -Math.PI / 2;
+    this.lockRing.add(outer, inner);
+    this.lockRing.visible = false;
+    this.group.add(this.lockRing);
   }
 
   setOnSnowballLanded(cb: ((pos: THREE.Vector3) => void) | null): void {
@@ -113,6 +178,9 @@ export class SnowballSystem {
   clearTargetsAndProjectiles(): void {
     this.targets.length = 0;
     this.isAiming = false;
+    this.isLockedOn = false;
+    this.aimHoldSeconds = 0;
+    this.lockFlashTimer = 0;
     this.hideAimArc();
     for (const sb of this.snowballs) {
       this.group.remove(sb.mesh);
@@ -126,19 +194,52 @@ export class SnowballSystem {
     this.targets.push(target);
   }
 
+  findBestTarget(
+    origin: THREE.Vector3,
+    facingYaw: number,
+    maxRange = SNOWBALL_AUTO_AIM_RANGE,
+  ): SnowballTarget | null {
+    const fwdX = Math.sin(facingYaw);
+    const fwdZ = Math.cos(facingYaw);
+    let best: SnowballTarget | null = null;
+    let bestScore = Infinity;
+
+    for (const t of this.targets) {
+      if (!t.active()) continue;
+      const tp = t.getPosition();
+      const dx = tp.x - origin.x;
+      const dz = tp.z - origin.z;
+      const d = Math.hypot(dx, dz);
+      if (d > maxRange || d < 0.4) continue;
+
+      // Prefer closer targets & targets roughly in front, while still catching nearby chasers!
+      const dot = (dx * fwdX + dz * fwdZ) / d;
+      const anglePenalty = (1 - dot) * 3.8;
+      const score = d + anglePenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        best = t;
+      }
+    }
+    return best;
+  }
+
   private hideAimArc(): void {
     for (const d of this.arcDots) d.visible = false;
     this.reticle.visible = false;
+    if (this.lockFlashTimer <= 0) {
+      this.lockRing.visible = false;
+    }
   }
 
   private spawnSnowball(origin: THREE.Vector3, vel: THREE.Vector3): void {
     const mesh = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.24, 1),
+      new THREE.IcosahedronGeometry(0.26, 1),
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         emissive: 0xd9f2ff,
-        emissiveIntensity: 0.28,
-        roughness: 0.65,
+        emissiveIntensity: 0.34,
+        roughness: 0.55,
       }),
     );
     mesh.position.copy(origin);
@@ -146,6 +247,26 @@ export class SnowballSystem {
     this.group.add(mesh);
     this.snowballs.push({ mesh, vel: vel.clone(), life: 0 });
     this.bus.emit('sfx', { name: 'snowballThrow' });
+  }
+
+  private fireAutoAimThrow(
+    launchOrigin: THREE.Vector3,
+    playerYaw: number,
+    setPlayerYaw: (yaw: number) => void,
+  ): void {
+    const best = this.findBestTarget(launchOrigin, playerYaw, SNOWBALL_AUTO_AIM_RANGE);
+    if (best) {
+      const tp = best.getPosition();
+      const sol = solveBallisticThrow(launchOrigin, tp);
+      setPlayerYaw(sol.yaw);
+      this.lockFlashPos.copy(tp);
+      this.lockFlashTimer = 0.35;
+      this.spawnSnowball(launchOrigin, sol.velocity);
+    } else {
+      const vel = computeSnowballVelocity(playerYaw, 0.28, 18.5);
+      this.spawnSnowball(launchOrigin, vel);
+    }
+    this.throwCooldown = 0.28;
   }
 
   update(
@@ -158,32 +279,56 @@ export class SnowballSystem {
     frozen: boolean,
     camera?: THREE.Camera,
   ): void {
+    this.elapsed += dt;
     if (this.throwCooldown > 0) this.throwCooldown -= dt;
+    if (this.lockFlashTimer > 0) {
+      this.lockFlashTimer = Math.max(0, this.lockFlashTimer - dt);
+      this.lockRing.visible = true;
+      this.lockRing.position.set(this.lockFlashPos.x, this.lockFlashPos.y, this.lockFlashPos.z);
+      this.lockRing.rotation.y = this.elapsed * 3.5;
+      const pulse = 1 + Math.sin(this.elapsed * 16) * 0.1;
+      this.lockRing.scale.setScalar(pulse);
+    }
 
     const launchOrigin = playerPos.clone().add(new THREE.Vector3(0, 1.05, 0));
 
     if (frozen) {
       if (this.isAiming) {
         this.isAiming = false;
+        this.isLockedOn = false;
+        this.aimHoldSeconds = 0;
         this.hideAimArc();
       }
     } else {
-      // Entering Aim Mode when holding [F] / Right-Click / Mobile Aim button
+      // Entering Aim Mode when holding [F] / Right-Click / Mobile Snow button
       if (input.aimHeld) {
+        this.aimHoldSeconds += dt;
+        let lockedTarget: SnowballTarget | null = null;
+
         if (!this.isAiming) {
           this.isAiming = true;
-          this.aimYaw = playerYaw;
-          this.aimPitch = 0.34;
-          this.aimSpeed = 19.5;
+          this.aimHoldSeconds = 0;
+          // Immediately pre-lock onto the best active target so aiming feels effortless!
+          const best = this.findBestTarget(launchOrigin, playerYaw, SNOWBALL_AUTO_AIM_RANGE);
+          if (best) {
+            const sol = solveBallisticThrow(launchOrigin, best.getPosition());
+            this.aimYaw = sol.yaw;
+            this.aimPitch = sol.pitch;
+            this.aimSpeed = sol.speed;
+            lockedTarget = best;
+          } else {
+            this.aimYaw = playerYaw;
+            this.aimPitch = 0.34;
+            this.aimSpeed = 19.5;
+          }
         }
 
-        // Mouse-cursor raycast aiming: point directly at snow or any baddie/bell while holding F/RMB!
+        // Mouse-cursor raycast aiming with generous target snap
         if (camera && input.mouseAimMoved) {
           this.tmpNdc.set(input.mouseNdcX, input.mouseNdcY);
           this.raycaster.setFromCamera(this.tmpNdc, camera);
           this.aimPlane.constant = -(playerPos.y + 0.5);
           if (this.raycaster.ray.intersectPlane(this.aimPlane, this.tmpHit)) {
-            // Refine height against terrain & snap softly toward an active target near the cursor!
             const targetPoint = new THREE.Vector3(
               this.tmpHit.x,
               terrain.getHeight(this.tmpHit.x, this.tmpHit.z) + 0.6,
@@ -192,38 +337,76 @@ export class SnowballSystem {
             for (const t of this.targets) {
               if (!t.active()) continue;
               const tp = t.getPosition();
-              if (Math.hypot(tp.x - targetPoint.x, tp.z - targetPoint.z) < 2.6) {
+              if (Math.hypot(tp.x - targetPoint.x, tp.z - targetPoint.z) < 3.8) {
                 targetPoint.copy(tp);
+                lockedTarget = t;
                 break;
               }
             }
-            const dx = targetPoint.x - launchOrigin.x;
-            const dz = targetPoint.z - launchOrigin.z;
-            const horiz = Math.max(1.5, Math.min(26, Math.hypot(dx, dz)));
-            this.aimYaw = Math.atan2(dx, dz);
-            const dy = targetPoint.y - launchOrigin.y;
-            const desiredSpeed = THREE.MathUtils.clamp(9.5 + horiz * 0.65, SNOWBALL_MIN_SPEED, SNOWBALL_MAX_SPEED);
-            this.aimSpeed = desiredSpeed;
-            const flightT = horiz / (desiredSpeed * 0.92);
-            const vy = (dy + 0.5 * SNOWBALL_GRAVITY * flightT * flightT) / Math.max(0.2, flightT);
-            this.aimPitch = THREE.MathUtils.clamp(Math.atan2(vy, desiredSpeed * 0.92), 0.1, 0.74);
+            const sol = solveBallisticThrow(launchOrigin, targetPoint);
+            this.aimYaw = sol.yaw;
+            this.aimPitch = sol.pitch;
+            this.aimSpeed = sol.speed;
           }
         } else {
           // Keyboard / Gamepad / Mobile stick steering
           const yawTurnSpeed = 2.4;
           this.aimYaw -= input.moveX * yawTurnSpeed * dt;
-          this.aimPitch = THREE.MathUtils.clamp(this.aimPitch - input.moveZ * 1.15 * dt, 0.1, 0.74);
+          this.aimPitch = THREE.MathUtils.clamp(this.aimPitch - input.moveZ * 1.15 * dt, 0.08, 0.78);
           this.aimSpeed = THREE.MathUtils.clamp(
             this.aimSpeed - input.moveZ * 7.5 * dt,
             SNOWBALL_MIN_SPEED,
             SNOWBALL_MAX_SPEED,
           );
+
+          // Subtle aim-assist magnetism toward any active target near the current aim line!
+          let bestAssist: SnowballTarget | null = null;
+          let bestAngle = 0.36; // ~20° generous cozy cone
+          for (const t of this.targets) {
+            if (!t.active()) continue;
+            const tp = t.getPosition();
+            const d = Math.hypot(tp.x - launchOrigin.x, tp.z - launchOrigin.z);
+            if (d > SNOWBALL_AUTO_AIM_RANGE || d < 0.6) continue;
+            const targetYaw = Math.atan2(tp.x - launchOrigin.x, tp.z - launchOrigin.z);
+            let diff = (targetYaw - this.aimYaw + Math.PI) % (Math.PI * 2);
+            if (diff < 0) diff += Math.PI * 2;
+            diff = Math.abs(diff - Math.PI);
+            if (diff < bestAngle) {
+              bestAngle = diff;
+              bestAssist = t;
+            }
+          }
+          if (bestAssist) {
+            lockedTarget = bestAssist;
+            // When not actively steering away, gently track moving targets (like Krampus!)
+            if (Math.hypot(input.moveX, input.moveZ) < 0.15) {
+              const sol = solveBallisticThrow(launchOrigin, bestAssist.getPosition());
+              const pull = 1 - Math.exp(-8 * dt);
+              this.aimYaw += Math.atan2(Math.sin(sol.yaw - this.aimYaw), Math.cos(sol.yaw - this.aimYaw)) * pull;
+              this.aimPitch += (sol.pitch - this.aimPitch) * pull;
+              this.aimSpeed += (sol.speed - this.aimSpeed) * pull;
+            }
+          }
         }
 
         setPlayerYaw(this.aimYaw);
+        this.isLockedOn = Boolean(lockedTarget);
+
+        // Update 3D Lock-On Ring when locked onto a target
+        if (lockedTarget) {
+          const lp = lockedTarget.getPosition();
+          this.lockRing.visible = true;
+          this.lockRing.position.set(lp.x, lp.y, lp.z);
+          this.lockRing.rotation.y = this.elapsed * 3.0;
+          this.lockRing.scale.setScalar(1 + Math.sin(this.elapsed * 7) * 0.08);
+        } else if (this.lockFlashTimer <= 0) {
+          this.lockRing.visible = false;
+        }
 
         // Render glowing parabolic trajectory arc & landing reticle
-        const previewVel = computeSnowballVelocity(this.aimYaw, this.aimPitch, this.aimSpeed);
+        const previewVel = lockedTarget
+          ? solveBallisticThrow(launchOrigin, lockedTarget.getPosition()).velocity
+          : computeSnowballVelocity(this.aimYaw, this.aimPitch, this.aimSpeed);
         let landed = false;
         const pt = new THREE.Vector3();
         for (let i = 0; i < this.arcDots.length; i++) {
@@ -243,7 +426,6 @@ export class SnowballSystem {
           }
         }
         if (!landed) {
-          // Place reticle at end of sampled arc projected to terrain
           this.reticle.position.set(pt.x, terrain.getHeight(pt.x, pt.z) + 0.1, pt.z);
           this.reticle.visible = true;
         }
@@ -254,43 +436,31 @@ export class SnowballSystem {
           this.throwCooldown = 0.28;
         }
       } else {
-        // Releasing [F] launches the aimed snowball!
+        // Releasing [F] / Mobile Snow: quick tap (< 0.24s) uses instant Auto-Aim!
         if (this.isAiming && input.aimReleased && this.throwCooldown <= 0) {
-          const vel = computeSnowballVelocity(this.aimYaw, this.aimPitch, this.aimSpeed);
-          this.spawnSnowball(launchOrigin, vel);
-          this.throwCooldown = 0.28;
+          if (this.aimHoldSeconds < 0.24) {
+            this.fireAutoAimThrow(launchOrigin, playerYaw, setPlayerYaw);
+          } else {
+            const vel = computeSnowballVelocity(this.aimYaw, this.aimPitch, this.aimSpeed);
+            this.spawnSnowball(launchOrigin, vel);
+            this.throwCooldown = 0.28;
+          }
         }
         if (this.isAiming) {
           this.isAiming = false;
+          this.isLockedOn = false;
+          this.aimHoldSeconds = 0;
           this.hideAimArc();
         }
 
-        // Quick-toss [T] when not manually aiming: gentle assist toward nearest active target in front
+        // Direct quick-toss [T] or Mobile tap on ❄️ Snow: instant Auto-Aim Throw!
         if (input.snowballPressed && this.throwCooldown <= 0) {
-          let vel = computeSnowballVelocity(playerYaw, 0.28, 18.5);
-          let bestDist = 18;
-          for (const target of this.targets) {
-            if (!target.active()) continue;
-            const tp = target.getPosition();
-            const d = tp.distanceTo(launchOrigin);
-            if (d < bestDist) {
-              bestDist = d;
-              const toTarget = tp.clone().sub(launchOrigin);
-              const flightT = Math.max(0.25, d / 18.5);
-              vel.set(
-                toTarget.x / flightT,
-                (toTarget.y + 0.5 * SNOWBALL_GRAVITY * flightT * flightT) / flightT,
-                toTarget.z / flightT,
-              );
-            }
-          }
-          this.spawnSnowball(launchOrigin, vel);
-          this.throwCooldown = 0.3;
+          this.fireAutoAimThrow(launchOrigin, playerYaw, setPlayerYaw);
         }
       }
     }
 
-    // Step active snowballs & check collisions
+    // Step active snowballs & check collisions (generous cozy hit radius!)
     for (let i = this.snowballs.length - 1; i >= 0; i--) {
       const sb = this.snowballs[i];
       sb.life += dt;
@@ -300,7 +470,7 @@ export class SnowballSystem {
       let hit = false;
       for (const target of this.targets) {
         if (!target.active()) continue;
-        if (sb.mesh.position.distanceTo(target.getPosition()) <= target.radius + 0.35) {
+        if (sb.mesh.position.distanceTo(target.getPosition()) <= target.radius + 0.65) {
           hit = true;
           target.onHit();
           break;

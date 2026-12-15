@@ -8,6 +8,7 @@ import {
   createTrailSignpost,
   createWarmthCollectible,
 } from '../../assets/builders/WorldMeshes';
+import { getTimberPlankTexture } from '../../assets/CanvasTextures';
 import {
   ChimneySmokeSystem,
   createFestiveGarland,
@@ -42,8 +43,16 @@ const flat = (color: number, roughness = 0.85, emissive = 0x000000, emissiveInte
 
 function createCoveredBridge(): THREE.Group {
   const g = new THREE.Group();
-  const timber = flat(0x764c2c, 0.88);
-  const darkTimber = flat(0x52331c, 0.9);
+  const timber = new THREE.MeshStandardMaterial({
+    color: 0xa67448,
+    map: getTimberPlankTexture(),
+    roughness: 0.86,
+  });
+  const darkTimber = new THREE.MeshStandardMaterial({
+    color: 0x7a502d,
+    map: getTimberPlankTexture(),
+    roughness: 0.9,
+  });
   const snowRoof = flat(0xf3f9fd, 0.72);
 
   // Wide walkable wooden deck spanning Z = -8 .. +8

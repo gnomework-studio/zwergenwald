@@ -17,6 +17,8 @@ export type QualityLevel = 'low' | 'medium' | 'high';
 
 export type TouchMode = 'auto' | 'on' | 'off';
 
+export type CameraMode = 'follow' | 'free';
+
 export type HatStyle =
   | 'classic'
   | 'krampus_horns'
@@ -102,6 +104,7 @@ export interface GameSettings {
   musicVolume: number;
   sfxVolume: number;
   touchMode: TouchMode;
+  cameraMode: CameraMode;
   reducedMotion: boolean;
   uiScale: number;
 }

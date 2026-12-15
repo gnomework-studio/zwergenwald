@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SurfaceType } from '../types';
+import { getSnowDriftBumpTexture } from '../assets/CanvasTextures';
 
 export type HeightFn = (x: number, z: number) => number;
 export type SurfaceFn = (x: number, z: number) => SurfaceType;
@@ -44,48 +45,73 @@ export class HeightmapTerrain {
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
 
-    const cSnow = new THREE.Color(0xf3f7fc);
-    const cSnowShadow = new THREE.Color(0xdde9f7);
-    const cPath = new THREE.Color(0xd5c4a8);
-    const cIce = new THREE.Color(0x88cde8);
-    const cRock = new THREE.Color(0x7e8a97);
+    const cSnow = new THREE.Color(0xf6f9fe);
+    const cSnowShadow = new THREE.Color(0xd9e8f8);
+    const cPath = new THREE.Color(0xd8c3a5);
+    const cIce = new THREE.Color(0x82d0ef);
+    const cRock = new THREE.Color(0x748292);
     const cWood = new THREE.Color(0x8c6342);
-    const tmp = new THREE.Color();
+    const sample = new THREE.Color();
+    const accum = new THREE.Color();
 
+    const sampleColorAt = (sx: number, sz: number, out: THREE.Color) => {
+      const surf = this.getSurface(sx, sz);
+      const noise = Math.sin(sx * 0.37 + sz * 0.29) * 0.5 + 0.5;
+      if (surf === 'ice') {
+        out.copy(cIce).offsetHSL(0, 0.02, (noise - 0.5) * 0.05);
+      } else if (surf === 'path') {
+        out.copy(cPath).offsetHSL(0, 0, (noise - 0.5) * 0.04);
+      } else if (surf === 'rock') {
+        out.copy(cRock).offsetHSL(0, 0, (noise - 0.5) * 0.06);
+      } else if (surf === 'wood') {
+        out.copy(cWood);
+      } else {
+        out.copy(cSnow).lerp(cSnowShadow, noise * 0.32);
+      }
+    };
+
+    // 5-tap soft feathering kernel removes jagged sawtooth transitions between paths, ice & snow!
+    const tap = 1.15;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const y = this.getHeight(x, z);
       pos.setY(i, y);
 
-      const surf = this.getSurface(x, z);
-      const noise = Math.sin(x * 0.37 + z * 0.29) * 0.5 + 0.5;
-      if (surf === 'ice') {
-        tmp.copy(cIce).offsetHSL(0, 0, (noise - 0.5) * 0.05);
-      } else if (surf === 'path') {
-        tmp.copy(cPath).offsetHSL(0, 0, (noise - 0.5) * 0.04);
-      } else if (surf === 'rock') {
-        tmp.copy(cRock).offsetHSL(0, 0, (noise - 0.5) * 0.06);
-      } else if (surf === 'wood') {
-        tmp.copy(cWood);
-      } else {
-        tmp.copy(cSnow).lerp(cSnowShadow, noise * 0.35);
+      sampleColorAt(x, z, accum);
+      accum.multiplyScalar(0.44);
+
+      for (const [ox, oz] of [
+        [tap, 0],
+        [-tap, 0],
+        [0, tap],
+        [0, -tap],
+      ]) {
+        sampleColorAt(x + ox, z + oz, sample);
+        accum.r += sample.r * 0.14;
+        accum.g += sample.g * 0.14;
+        accum.b += sample.b * 0.14;
       }
 
-      colors[i * 3] = tmp.r;
-      colors[i * 3 + 1] = tmp.g;
-      colors[i * 3 + 2] = tmp.b;
+      // Subtle sunlit elevation tint (warmer snowy hilltops, cool soft valleys)
+      const elevTint = Math.max(-0.03, Math.min(0.04, y * 0.005));
+      colors[i * 3] = Math.min(1, Math.max(0, accum.r + elevTint));
+      colors[i * 3 + 1] = Math.min(1, Math.max(0, accum.g + elevTint * 0.9));
+      colors[i * 3 + 2] = Math.min(1, Math.max(0, accum.b + elevTint * 0.6));
     }
 
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
+    const bumpTex = getSnowDriftBumpTexture();
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.88,
-      metalness: 0.04,
-      flatShading: true,
+      roughness: 0.84,
+      metalness: 0.05,
+      flatShading: false, // Smooth pillowy storybook snow!
       map: snowTrailTex ?? null,
+      bumpMap: bumpTex,
+      bumpScale: 0.08,
     });
 
     const mesh = new THREE.Mesh(geo, mat);

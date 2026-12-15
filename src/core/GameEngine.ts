@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { EventBus } from './EventBus';
 import { InputManager } from './InputManager';
 import { parseBackupSaveJson, SaveManager } from './SaveManager';
@@ -43,6 +47,9 @@ import type { GameSettings, Interactable, ZoneId } from '../types';
 export class GameEngine {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly composer: EffectComposer;
+  private readonly bloomPass: UnrealBloomPass;
+  private bloomEnabled = true;
   private readonly scene: THREE.Scene;
   private readonly bus = new EventBus();
   private readonly settingsManager = new SettingsManager();
@@ -69,6 +76,7 @@ export class GameEngine {
   private activeZone: ZoneInstance | null = null;
   private activeInterior: { id: InteriorId; returnZone: ZoneId; returnPos: [number, number] } | null = null;
   private currentInteractable: Interactable | null = null;
+
   private running = false;
   private lastTime = 0;
   private elapsed = 0;
@@ -107,6 +115,18 @@ export class GameEngine {
     this.scene = new THREE.Scene();
     this.atmosphere = new AtmosphereController(this.scene);
     this.cameraRig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
+
+    // Lightweight selective warm storybook bloom (active on Medium/High, skipped on Low)
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.cameraRig.camera));
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)),
+      0.3,
+      0.42,
+      0.9,
+    );
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
     this.companionGames = new CompanionMiniGameRunner(this.bus, this.particles);
     this.scene.add(
       this.particles.group,
@@ -735,8 +755,7 @@ export class GameEngine {
       this.playerRig.root.position.copy(this.player.position);
       this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
       this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
-      this.cameraRig.yaw = 0;
-      this.cameraRig.snapTo(this.player.position);
+      this.cameraRig.snapBehind(this.player.position, this.player.yaw);
     });
   }
 
@@ -768,16 +787,22 @@ export class GameEngine {
 
   private applySettings(settings: GameSettings): void {
     const dprMax = settings.quality === 'low' ? 1.25 : settings.quality === 'medium' ? 1.6 : 2.0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprMax));
+    const dpr = Math.min(window.devicePixelRatio || 1, dprMax);
+    this.renderer.setPixelRatio(dpr);
+    this.composer.setPixelRatio(dpr);
+    this.bloomEnabled = settings.quality !== 'low';
+    this.bloomPass.strength = settings.quality === 'high' ? 0.32 : 0.24;
     this.atmosphere.setShadowQuality(settings.quality);
     this.audio.applySettings(settings);
     this.ui.applySettings(settings);
   }
 
   private handleResize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
     this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h);
+    this.bloomPass.resolution.set(w, h);
     this.cameraRig.resize(w, h);
   }
 
@@ -851,8 +876,7 @@ export class GameEngine {
     this.playerRig.root.position.copy(this.player.position);
     this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
     this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
-    this.cameraRig.yaw = 0;
-    this.cameraRig.snapTo(this.player.position);
+    this.cameraRig.snapBehind(this.player.position, this.player.yaw);
 
     this.quests.setCurrentZone(zoneId);
     this.atmosphere.setAct(this.quests.getCurrentAct(), immediateAct);
@@ -1135,6 +1159,12 @@ export class GameEngine {
           this.activeZone.vistaZones,
           settings.reducedMotion,
           sledSpd,
+          {
+            mode: settings.cameraMode ?? 'follow',
+            playerYaw: this.player.yaw,
+            moveSpeed: fb.speed,
+            isAiming: this.snowballs.isAiming,
+          },
         );
       }
     }
@@ -1170,7 +1200,7 @@ export class GameEngine {
         interiorTitle,
       );
       this.ui.updateCompanionHudButton(this.quests.companions.getActive());
-      this.ui.setAimIndicator(this.snowballs.isAiming);
+      this.ui.setAimIndicator(this.snowballs.isAiming, this.snowballs.isLockedOn);
       const baddieState = this.activeZone.baddie?.getHudState() ?? null;
       this.ui.setBaddieStatus(baddieState);
 
@@ -1183,7 +1213,11 @@ export class GameEngine {
       );
     }
 
-    this.renderer.render(this.scene, this.cameraRig.camera);
+    if (this.bloomEnabled) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.cameraRig.camera);
+    }
   }
 
   private updateInteractions(dt: number, interactPressed: boolean): void {

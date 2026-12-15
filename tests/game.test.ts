@@ -37,12 +37,13 @@ import {
   sampleBallisticPoint,
   SNOWBALL_GRAVITY,
   SnowballSystem,
+  solveBallisticThrow,
 } from '../src/gameplay/SnowballSystem';
 import { ZoneBaddie } from '../src/gameplay/ZoneBaddie';
 import { PlayerController } from '../src/gameplay/PlayerController';
 import { ParticleSystem, SnowTrailSystem } from '../src/rendering/SnowTrailSystem';
 import { FinaleDirector } from '../src/core/FinaleDirector';
-import { CameraRig } from '../src/rendering/CameraRig';
+import { CameraRig, normalizeAngle } from '../src/rendering/CameraRig';
 import { GuidingFirefly } from '../src/rendering/GuidingFirefly';
 import {
   BADDIE_REGISTRY,
@@ -1207,6 +1208,133 @@ describe('Expansion v4 Phase B & C: Füssener Jöchle Ice Cave, Gimpelhaus Obser
     expect(roundTripped.companions.owned[0].accessory).toBe('starlight_collar');
   });
 });
+
+describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
+  it('allows free manual orbit when stopped and smoothly aligns behind Seppi while moving', () => {
+    const cam = new CameraRig(16 / 9);
+    const playerPos = new THREE.Vector3(0, 0, 0);
+    // Seppi facing East (yaw = +PI/2) -> behind Seppi is camera yaw = -PI/2
+    const playerYaw = Math.PI / 2;
+    cam.yaw = 0;
+
+    // Stopped (moveSpeed = 0): manual yawDelta rotates freely and stays put without drifting
+    cam.update(0.1, playerPos, 0.4, [], false, 0, {
+      mode: 'follow',
+      playerYaw,
+      moveSpeed: 0,
+    });
+    const manualYaw = cam.yaw;
+    expect(manualYaw).toBeCloseTo(0.4, 3);
+    for (let i = 0; i < 20; i++) {
+      cam.update(0.1, playerPos, 0, [], false, 0, {
+        mode: 'follow',
+        playerYaw,
+        moveSpeed: 0,
+      });
+    }
+    expect(cam.yaw).toBeCloseTo(manualYaw, 3);
+
+    // Moving (moveSpeed = 4.5): smoothly swings behind Seppi (target yaw = -PI/2)
+    for (let i = 0; i < 40; i++) {
+      cam.update(0.1, playerPos, 0, [], false, 0, {
+        mode: 'follow',
+        playerYaw,
+        moveSpeed: 4.5,
+      });
+    }
+    const desiredBehind = normalizeAngle(playerYaw + Math.PI);
+    expect(Math.abs(normalizeAngle(cam.yaw - desiredBehind))).toBeLessThan(0.08);
+
+    // Free mode: never auto-rotates even while moving
+    cam.yaw = 0.25;
+    for (let i = 0; i < 20; i++) {
+      cam.update(0.1, playerPos, 0, [], false, 0, {
+        mode: 'free',
+        playerYaw,
+        moveSpeed: 4.5,
+      });
+    }
+    expect(cam.yaw).toBeCloseTo(0.25, 3);
+  });
+
+  it('auto-aims and hits an active target on a single quick snowball tap', () => {
+    const bus = new EventBus();
+    const particles = new ParticleSystem();
+    const sb = new SnowballSystem(bus, particles);
+    const terrain = new HeightmapTerrain(100, () => 0, () => 'snow');
+
+    const targetPos = new THREE.Vector3(10, 1.4, -8);
+    let hits = 0;
+    sb.registerTarget({
+      id: 'krampus_test',
+      getPosition: () => targetPos,
+      radius: 1.0,
+      active: () => true,
+      onHit: () => {
+        hits++;
+      },
+    });
+
+    // Pure ballistic solver sanity check
+    const origin = new THREE.Vector3(0, 1.05, 0);
+    const sol = solveBallisticThrow(origin, targetPos);
+    expect(sol.yaw).toBeCloseTo(Math.atan2(10, -8), 3);
+
+    // Quick-tap snowballPressed turns Seppi toward target and hits it cleanly!
+    let playerYaw = 0; // Facing away from target initially
+    const tapInput = {
+      moveX: 0,
+      moveZ: 0,
+      jumpHeld: false,
+      jumpPressed: false,
+      interactPressed: false,
+      sledPressed: false,
+      lanternPressed: false,
+      alpenhornPressed: false,
+      snowballPressed: true,
+      aimHeld: false,
+      aimReleased: false,
+      aimMouseDeltaX: 0,
+      aimMouseDeltaY: 0,
+      mouseNdcX: 0,
+      mouseNdcY: 0,
+      mouseAimMoved: false,
+      pausePressed: false,
+      cameraYawDelta: 0,
+      bellKey: 0,
+    };
+
+    sb.update(
+      1 / 60,
+      new THREE.Vector3(0, 0, 0),
+      playerYaw,
+      (y) => {
+        playerYaw = y;
+      },
+      tapInput,
+      terrain,
+      false,
+    );
+    expect(playerYaw).toBeCloseTo(Math.atan2(10, -8), 2);
+
+    const idleInput = { ...tapInput, snowballPressed: false };
+    for (let i = 0; i < 120 && hits === 0; i++) {
+      sb.update(
+        1 / 60,
+        new THREE.Vector3(0, 0, 0),
+        playerYaw,
+        (y) => {
+          playerYaw = y;
+        },
+        idleInput,
+        terrain,
+        false,
+      );
+    }
+    expect(hits).toBe(1);
+  });
+});
+
 
 
 

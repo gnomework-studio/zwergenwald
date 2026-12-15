@@ -9,6 +9,10 @@ import {
   createWarmthCollectible,
 } from '../../assets/builders/WorldMeshes';
 import {
+  getStoneMasonryTexture,
+  getTimberPlankTexture,
+} from '../../assets/CanvasTextures';
+import {
   ChimneySmokeSystem,
   createFestiveGarland,
   createGlowHalo,
@@ -50,8 +54,16 @@ const flat = (
 
 function createGimpelhausHut(): THREE.Group {
   const g = new THREE.Group();
-  const stone = flat(0x7c8691, 0.92);
-  const timber = flat(0x7a4e2c, 0.86);
+  const stone = new THREE.MeshStandardMaterial({
+    color: 0xa6b0bc,
+    map: getStoneMasonryTexture(),
+    roughness: 0.9,
+  });
+  const timber = new THREE.MeshStandardMaterial({
+    color: 0xa67448,
+    map: getTimberPlankTexture(),
+    roughness: 0.84,
+  });
   const snowRoof = flat(0xf3f9ff, 0.72);
   const winGlow = flat(0xffdf80, 0.2, 0xffaa2c, 1.9);
 
@@ -93,7 +105,7 @@ function createGimpelhausHut(): THREE.Group {
   chimney.position.set(2.8, 6.3, -0.8);
   g.add(chimney);
 
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 3.6), flat(0x6b4326, 0.88));
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 3.6), timber);
   deck.position.set(0, 0.14, 4.7);
   deck.receiveShadow = true;
   g.add(deck);
@@ -107,7 +119,11 @@ function createGimpelhausHut(): THREE.Group {
 
 function createObservatoryDome(): { group: THREE.Group; turret: THREE.Group } {
   const group = new THREE.Group();
-  const stone = flat(0x526178, 0.85);
+  const stone = new THREE.MeshStandardMaterial({
+    color: 0x7a8ca6,
+    map: getStoneMasonryTexture(),
+    roughness: 0.85,
+  });
   const brass = flat(0xd9a938, 0.36, 0x6b4b08, 0.22);
   const domeMat = flat(0x28436e, 0.42, 0x162b4d, 0.35);
 

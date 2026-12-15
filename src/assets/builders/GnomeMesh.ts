@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlayerMode } from '../../gameplay/PlayerController';
 import type { HatStyle, ScarfStyle } from '../../types';
 import { createGlowHalo } from './CozyDetails';
+import { getContactShadowTexture } from '../CanvasTextures';
 
 export interface GnomeMeshOptions {
   hatColor?: number;
@@ -39,15 +40,34 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
   const root = new THREE.Group();
   root.scale.setScalar(scale);
 
+  // Soft grounded alpine contact shadow disc beneath every gnome
+  const shadowTex = getContactShadowTexture();
+  if (shadowTex) {
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.12, 1.12),
+      new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.78,
+      }),
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.025;
+    root.add(contactShadow);
+  }
+
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
   const flatMat = (color: number, roughness = 0.8) =>
     new THREE.MeshStandardMaterial({ color, roughness, flatShading: true });
+  const softMat = (color: number, roughness = 0.76) =>
+    new THREE.MeshStandardMaterial({ color, roughness, flatShading: false });
 
   // Cozy snow boots / legs
-  const legGeo = new THREE.CapsuleGeometry(0.11, 0.16, 4, 6);
-  const bootMat = flatMat(0x4b3220, 0.9);
+  const legGeo = new THREE.CapsuleGeometry(0.11, 0.16, 4, 8);
+  const bootMat = softMat(0x4b3220, 0.88);
   const leftLeg = new THREE.Mesh(legGeo, bootMat);
   leftLeg.position.set(-0.14, 0.18, 0);
   leftLeg.castShadow = true;
@@ -56,9 +76,9 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
   rightLeg.castShadow = true;
   bodyPivot.add(leftLeg, rightLeg);
 
-  // Rounded winter coat torso
-  const coatGeo = new THREE.ConeGeometry(0.37, 0.72, 8);
-  const coatMat = flatMat(opts.isKrampus ? 0x453533 : coatColor, 0.82);
+  // Rounded winter coat torso (smooth cozy fabric)
+  const coatGeo = new THREE.ConeGeometry(0.37, 0.72, 12);
+  const coatMat = softMat(opts.isKrampus ? 0x453533 : coatColor, 0.8);
   const coat = new THREE.Mesh(coatGeo, coatMat);
   coat.position.y = 0.56;
   coat.castShadow = true;
@@ -66,8 +86,8 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
 
   // Cozy scarf collar + fluttering scarf tail (color swappable via Wardrobe!)
   const scarfColor = opts.isKrampus ? 0xd9383a : 0xf2c94c;
-  const scarfMat = flatMat(scarfColor, 0.75);
-  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.065, 5, 10), scarfMat);
+  const scarfMat = softMat(scarfColor, 0.72);
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.065, 6, 14), scarfMat);
   scarfRing.rotation.x = Math.PI / 2;
   scarfRing.position.y = 0.85;
   bodyPivot.add(scarfRing);
@@ -88,28 +108,28 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
   bodyPivot.add(scarfTail);
 
   // Mittens
-  const mittenGeo = new THREE.SphereGeometry(0.1, 6, 6);
-  const mittenMat = flatMat(0xc93134);
+  const mittenGeo = new THREE.SphereGeometry(0.1, 8, 8);
+  const mittenMat = softMat(0xc93134, 0.74);
   const leftArm = new THREE.Mesh(mittenGeo, mittenMat);
   leftArm.position.set(-0.32, 0.62, 0.14);
   const rightArm = new THREE.Mesh(mittenGeo, mittenMat);
   rightArm.position.set(0.32, 0.62, 0.14);
   bodyPivot.add(leftArm, rightArm);
 
-  // Rosy round face
-  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 1), flatMat(0xfbe2c8, 0.75));
+  // Rosy round face (smooth storybook cheeks!)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), softMat(0xfbe2c8, 0.72));
   head.position.y = 1.02;
   head.castShadow = true;
   bodyPivot.add(head);
 
   // Cute button nose
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), flatMat(0xf0a58a, 0.7));
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), softMat(0xf0a58a, 0.68));
   nose.position.set(0, 1.0, 0.23);
   bodyPivot.add(nose);
 
   // Cheerful eyes
-  const eyeGeo = new THREE.SphereGeometry(0.03, 5, 5);
-  const eyeMat = flatMat(0x1b2320, 0.4);
+  const eyeGeo = new THREE.SphereGeometry(0.03, 6, 6);
+  const eyeMat = softMat(0x1b2320, 0.25);
   const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
   leftEye.position.set(-0.085, 1.06, 0.205);
   const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
@@ -117,7 +137,7 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
   bodyPivot.add(leftEye, rightEye);
 
   // Pointy beard (echoing the Zwergenwald sign gnome!)
-  const beard = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.28, 6), flatMat(beardColor, 0.85));
+  const beard = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.28, 8), softMat(beardColor, 0.84));
   beard.rotation.x = Math.PI;
   beard.position.set(0, 0.82, 0.18);
   bodyPivot.add(beard);

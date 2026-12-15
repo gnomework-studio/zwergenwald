@@ -239,7 +239,7 @@ export class GameUI {
       </button>
 
       <div class="controls-hint">
-        WASD: Move • Space: Jump/Glide/Climb • E: Interact • R: Lantern • H: Horn • Shift: Sled • Hold F / RMB: Aim Snowball • J: Scrapbook • P: Photo Mode
+        WASD: Move • Space: Jump/Glide/Climb • E: Interact • R: Lantern • H: Horn • Shift: Sled • Tap F: Auto-Aim Snowball (Hold: Arc) • J: Scrapbook • P: Photo Mode
       </div>
 
       <!-- Holiday Postcard Photo Mode Overlay -->
@@ -452,6 +452,13 @@ export class GameUI {
               </select>
             </label>
             <label class="setting-row">
+              <span>Camera Viewpoint</span>
+              <select id="set-camera">
+                <option value="follow">Auto-Follow Behind</option>
+                <option value="free">Free Manual Orbit</option>
+              </select>
+            </label>
+            <label class="setting-row">
               <span>Reduced Snow / Motion</span>
               <input id="set-reduced" type="checkbox" />
             </label>
@@ -498,7 +505,7 @@ export class GameUI {
         <div class="touch-buttons">
           <button class="touch-btn" id="tb-lantern" type="button">🏮<span>Lantern</span></button>
           <button class="touch-btn" id="tb-sled" type="button">🛷<span>Sled</span></button>
-          <button class="touch-btn" id="tb-snow" type="button">❄️<span>Aim</span></button>
+          <button class="touch-btn" id="tb-snow" type="button">❄️<span>Snow</span></button>
           <button class="touch-btn primary" id="tb-jump" type="button">⬆️<span>Jump</span></button>
         </div>
       </div>
@@ -879,6 +886,7 @@ export class GameUI {
     const musicIn = this.root.querySelector<HTMLInputElement>('#set-music')!;
     const sfxIn = this.root.querySelector<HTMLInputElement>('#set-sfx')!;
     const touchSel = this.root.querySelector<HTMLSelectElement>('#set-touch')!;
+    const camSel = this.root.querySelector<HTMLSelectElement>('#set-camera')!;
     const redChk = this.root.querySelector<HTMLInputElement>('#set-reduced')!;
     const scaleSel = this.root.querySelector<HTMLSelectElement>('#set-scale')!;
 
@@ -896,6 +904,9 @@ export class GameUI {
     );
     touchSel.addEventListener('change', () =>
       this.cb.onUpdateSettings({ touchMode: touchSel.value as GameSettings['touchMode'] }),
+    );
+    camSel.addEventListener('change', () =>
+      this.cb.onUpdateSettings({ cameraMode: camSel.value as GameSettings['cameraMode'] }),
     );
     redChk.addEventListener('change', () =>
       this.cb.onUpdateSettings({ reducedMotion: redChk.checked }),
@@ -963,7 +974,47 @@ export class GameUI {
     };
 
     bindHold('#tb-jump', (h) => this.input.setTouchJump(h));
-    bindHold('#tb-snow', (h) => this.input.setTouchAim(h));
+
+    // Smart Snowball button: quick tap (< 230ms) = instant One-Tap Auto-Aim Throw;
+    // press-and-hold (>= 230ms) = manual 3D aim arc with Lock-On magnetism!
+    const snowBtn = this.root.querySelector<HTMLElement>('#tb-snow')!;
+    let snowHoldTimer: number | null = null;
+    let snowAiming = false;
+    let snowDown = false;
+    const clearSnowTimer = () => {
+      if (snowHoldTimer !== null) {
+        window.clearTimeout(snowHoldTimer);
+        snowHoldTimer = null;
+      }
+    };
+    snowBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      snowBtn.classList.add('pressed');
+      snowDown = true;
+      snowAiming = false;
+      clearSnowTimer();
+      snowHoldTimer = window.setTimeout(() => {
+        if (!snowDown) return;
+        snowAiming = true;
+        this.input.setTouchAim(true);
+      }, 230);
+    });
+    const releaseSnow = (fireTap: boolean) => {
+      if (!snowDown) return;
+      snowDown = false;
+      snowBtn.classList.remove('pressed');
+      clearSnowTimer();
+      if (snowAiming) {
+        snowAiming = false;
+        this.input.setTouchAim(false);
+      } else if (fireTap) {
+        this.input.triggerAction('snowball');
+      }
+    };
+    snowBtn.addEventListener('pointerup', () => releaseSnow(true));
+    snowBtn.addEventListener('pointercancel', () => releaseSnow(false));
+    snowBtn.addEventListener('pointerleave', () => releaseSnow(false));
+
     this.root.querySelector('#tb-sled')!.addEventListener('pointerdown', () => this.input.triggerAction('sled'));
     this.root.querySelector('#tb-lantern')!.addEventListener('pointerdown', () => this.input.triggerAction('lantern'));
     this.hornTouchBtn.addEventListener('pointerdown', (e) => {
@@ -995,6 +1046,7 @@ export class GameUI {
     (this.root.querySelector('#set-music') as HTMLInputElement).value = String(settings.musicVolume);
     (this.root.querySelector('#set-sfx') as HTMLInputElement).value = String(settings.sfxVolume);
     (this.root.querySelector('#set-touch') as HTMLSelectElement).value = settings.touchMode;
+    (this.root.querySelector('#set-camera') as HTMLSelectElement).value = settings.cameraMode ?? 'follow';
     (this.root.querySelector('#set-reduced') as HTMLInputElement).checked = settings.reducedMotion;
     (this.root.querySelector('#set-scale') as HTMLSelectElement).value = String(settings.uiScale);
 
@@ -1148,8 +1200,20 @@ export class GameUI {
     }
   }
 
-  setAimIndicator(aiming: boolean): void {
-    this.aimBanner.classList.toggle('open', aiming && !this.isModalOpen);
+  setAimIndicator(aiming: boolean, lockedOn = false): void {
+    const open = aiming && !this.isModalOpen;
+    this.aimBanner.classList.toggle('open', open);
+    if (open) {
+      if (lockedOn) {
+        this.aimBanner.textContent = this.isTouchActive
+          ? '🎯 Auto-Aim Locked! Release ❄️ to throw!'
+          : '🎯 Auto-Aim Locked! Release [F] or Click to throw!';
+      } else {
+        this.aimBanner.textContent = this.isTouchActive
+          ? '❄️ Move stick to aim • Release ❄️ to throw!'
+          : '❄️ Aiming Snowball: Point mouse or A/D/W/S • Release [F] or Click to throw!';
+      }
+    }
   }
 
   setBaddieStatus(status: BaddieHudState | null): void {
@@ -1158,8 +1222,8 @@ export class GameUI {
         i < status.hits ? '❄️' : '○',
       ).join(' ');
       this.baddieBanner.textContent = this.isTouchActive
-        ? `👹 ${status.name}! ${pips} • Hold ❄️ to aim`
-        : `👹 ${status.name} • Hits: ${pips} • Hold [F] to aim`;
+        ? `👹 ${status.name}! ${pips} • Tap ❄️ Snow!`
+        : `👹 ${status.name} • Hits: ${pips} • Tap [F] to throw!`;
       this.baddieBanner.classList.add('open');
       if (status.hits > this.lastBaddieHits) {
         this.baddieBanner.classList.remove('hit-pop');

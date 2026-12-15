@@ -1,5 +1,18 @@
 import * as THREE from 'three';
-import type { VistaZone } from '../types';
+import type { CameraMode, VistaZone } from '../types';
+
+export interface CameraFollowOptions {
+  mode: CameraMode;
+  playerYaw: number;
+  moveSpeed: number;
+  isAiming?: boolean;
+}
+
+export function normalizeAngle(a: number): number {
+  let r = (a + Math.PI) % (Math.PI * 2);
+  if (r < 0) r += Math.PI * 2;
+  return r - Math.PI;
+}
 
 export class CameraRig {
   public readonly camera: THREE.PerspectiveCamera;
@@ -11,6 +24,7 @@ export class CameraRig {
   private initialized = false;
   private shakeIntensity = 0;
   private shakeTimer = 0;
+  private manualHoldTimer = 0;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(this.baseFov, aspect, 0.2, 320);
@@ -29,9 +43,15 @@ export class CameraRig {
   snapTo(target: THREE.Vector3): void {
     this.currentLookAt.copy(target).add(new THREE.Vector3(0, 1.4, 0));
     this.initialized = true;
+    this.manualHoldTimer = 0;
     const rotated = this.currentOffset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
     this.camera.position.copy(target).add(rotated);
     this.camera.lookAt(this.currentLookAt);
+  }
+
+  snapBehind(target: THREE.Vector3, playerYaw: number): void {
+    this.yaw = normalizeAngle(playerYaw + Math.PI);
+    this.snapTo(target);
   }
 
   setCustomPose(pos: THREE.Vector3, lookAt: THREE.Vector3, fov = 48): void {
@@ -50,8 +70,36 @@ export class CameraRig {
     vistaZones: readonly VistaZone[],
     reducedMotion: boolean,
     sledSpeed = 0,
+    followOpts?: CameraFollowOptions,
   ): void {
-    this.yaw += yawDelta;
+    if (Math.abs(yawDelta) > 0.0005) {
+      this.yaw = normalizeAngle(this.yaw + yawDelta);
+      // Pause auto-follow briefly whenever the player manually orbits the view
+      this.manualHoldTimer = 0.9;
+    } else if (this.manualHoldTimer > 0) {
+      this.manualHoldTimer = Math.max(0, this.manualHoldTimer - dt);
+    }
+
+    // Smart follow-behind camera: smoothly aligns behind Seppi when moving,
+    // while leaving manual 360° orbit completely free whenever Seppi is stopped!
+    if (
+      followOpts &&
+      followOpts.mode === 'follow' &&
+      !followOpts.isAiming &&
+      this.manualHoldTimer <= 0 &&
+      followOpts.moveSpeed > 0.45
+    ) {
+      const desiredYaw = normalizeAngle(followOpts.playerYaw + Math.PI);
+      const diff = normalizeAngle(desiredYaw - this.yaw);
+      const rate =
+        sledSpeed > 1.2
+          ? 3.8
+          : Math.abs(diff) < Math.PI * 0.82
+            ? 2.35
+            : 1.15;
+      const step = reducedMotion ? 1 - Math.exp(-1.8 * dt) : 1 - Math.exp(-rate * dt);
+      this.yaw = normalizeAngle(this.yaw + diff * step);
+    }
 
     let desiredOffset = new THREE.Vector3(0, 8.8, 14.2);
     let desiredFov = this.baseFov;
