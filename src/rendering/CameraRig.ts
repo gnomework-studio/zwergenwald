@@ -20,6 +20,7 @@ export class CameraRig {
   private targetOffset = new THREE.Vector3(0, 8.8, 14.2);
   private currentOffset = new THREE.Vector3(0, 8.8, 14.2);
   private currentLookAt = new THREE.Vector3();
+  private prevTarget = new THREE.Vector3();
   private baseFov = 48;
   private initialized = false;
   private shakeIntensity = 0;
@@ -42,6 +43,7 @@ export class CameraRig {
 
   snapTo(target: THREE.Vector3): void {
     this.currentLookAt.copy(target).add(new THREE.Vector3(0, 1.4, 0));
+    this.prevTarget.copy(target);
     this.initialized = true;
     this.manualHoldTimer = 0;
     const rotated = this.currentOffset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
@@ -74,32 +76,47 @@ export class CameraRig {
   ): void {
     if (Math.abs(yawDelta) > 0.0005) {
       this.yaw = normalizeAngle(this.yaw + yawDelta);
-      // Pause auto-follow briefly whenever the player manually orbits the view
-      this.manualHoldTimer = 0.9;
+      // Pause gentle trailing briefly whenever the player manually orbits the view
+      this.manualHoldTimer = 1.0;
     } else if (this.manualHoldTimer > 0) {
       this.manualHoldTimer = Math.max(0, this.manualHoldTimer - dt);
     }
 
-    // Smart follow-behind camera: smoothly aligns behind Seppi when moving,
-    // while leaving manual 360° orbit completely free whenever Seppi is stopped!
+    // Calm Position-Tether Follow Camera (Mario/Zelda style, zero feedback-loop spin!):
+    // - Uses Seppi's actual lateral world movement with a generous deadzone (~15° off straight)
+    //   so small thumbstick/steering nudges produce ZERO camera rotation.
+    // - Gently curves behind Seppi only during sustained turns or downhill sled carving.
+    // - Never rotates when stopped or when walking straight toward the camera.
     if (
+      this.initialized &&
+      dt > 0.0001 &&
       followOpts &&
       followOpts.mode === 'follow' &&
       !followOpts.isAiming &&
       this.manualHoldTimer <= 0 &&
       followOpts.moveSpeed > 0.45
     ) {
-      const desiredYaw = normalizeAngle(followOpts.playerYaw + Math.PI);
-      const diff = normalizeAngle(desiredYaw - this.yaw);
-      const rate =
-        sledSpeed > 1.2
-          ? 3.8
-          : Math.abs(diff) < Math.PI * 0.82
-            ? 2.35
-            : 1.15;
-      const step = reducedMotion ? 1 - Math.exp(-1.8 * dt) : 1 - Math.exp(-rate * dt);
-      this.yaw = normalizeAngle(this.yaw + diff * step);
+      const dx = target.x - this.prevTarget.x;
+      const dz = target.z - this.prevTarget.z;
+      // Camera forward (-Z rotated by yaw) and screen-right (+X rotated by yaw)
+      const sinY = Math.sin(this.yaw);
+      const cosY = Math.cos(this.yaw);
+      const forwardSpeed = (dx * -sinY + dz * -cosY) / dt;
+      const lateralSpeed = (dx * cosY + dz * -sinY) / dt;
+
+      // Only trail when moving forward or sideways (never spin when backing toward camera)
+      const deadzone = sledSpeed > 1.2 ? 0.9 : 1.55;
+      const absLat = Math.abs(lateralSpeed);
+      if (forwardSpeed > -0.6 && absLat > deadzone) {
+        const excessLat = Math.sign(lateralSpeed) * (absLat - deadzone);
+        const horizDist = Math.max(8, Math.hypot(this.currentOffset.x, this.currentOffset.z));
+        const weight = sledSpeed > 1.2 ? 1.45 : reducedMotion ? 0.65 : 1.15;
+        const maxRate = sledSpeed > 1.2 ? 1.25 : 0.72; // rad/s cap keeps turns silky & calm
+        const turnRate = THREE.MathUtils.clamp(-(excessLat / horizDist) * weight, -maxRate, maxRate);
+        this.yaw = normalizeAngle(this.yaw + turnRate * dt);
+      }
     }
+    this.prevTarget.copy(target);
 
     let desiredOffset = new THREE.Vector3(0, 8.8, 14.2);
     let desiredFov = this.baseFov;

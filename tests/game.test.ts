@@ -43,7 +43,7 @@ import { ZoneBaddie } from '../src/gameplay/ZoneBaddie';
 import { PlayerController } from '../src/gameplay/PlayerController';
 import { ParticleSystem, SnowTrailSystem } from '../src/rendering/SnowTrailSystem';
 import { FinaleDirector } from '../src/core/FinaleDirector';
-import { CameraRig, normalizeAngle } from '../src/rendering/CameraRig';
+import { CameraRig } from '../src/rendering/CameraRig';
 import { GuidingFirefly } from '../src/rendering/GuidingFirefly';
 import {
   BADDIE_REGISTRY,
@@ -1210,17 +1210,16 @@ describe('Expansion v4 Phase B & C: Füssener Jöchle Ice Cave, Gimpelhaus Obser
 });
 
 describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
-  it('allows free manual orbit when stopped and smoothly aligns behind Seppi while moving', () => {
+  it('ignores small steering nudges, stays put when stopped/backing up, and gently trails sustained turns', () => {
     const cam = new CameraRig(16 / 9);
     const playerPos = new THREE.Vector3(0, 0, 0);
-    // Seppi facing East (yaw = +PI/2) -> behind Seppi is camera yaw = -PI/2
-    const playerYaw = Math.PI / 2;
-    cam.yaw = 0;
+    cam.snapBehind(playerPos, Math.PI); // Camera facing North (-Z), yaw = 0
+    expect(cam.yaw).toBeCloseTo(0, 4);
 
-    // Stopped (moveSpeed = 0): manual yawDelta rotates freely and stays put without drifting
+    // 1) Stopped: manual yawDelta orbits freely and stays put without drifting
     cam.update(0.1, playerPos, 0.4, [], false, 0, {
       mode: 'follow',
-      playerYaw,
+      playerYaw: Math.PI,
       moveSpeed: 0,
     });
     const manualYaw = cam.yaw;
@@ -1228,30 +1227,58 @@ describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
     for (let i = 0; i < 20; i++) {
       cam.update(0.1, playerPos, 0, [], false, 0, {
         mode: 'follow',
-        playerYaw,
+        playerYaw: Math.PI,
         moveSpeed: 0,
       });
     }
     expect(cam.yaw).toBeCloseTo(manualYaw, 3);
 
-    // Moving (moveSpeed = 4.5): smoothly swings behind Seppi (target yaw = -PI/2)
-    for (let i = 0; i < 40; i++) {
+    // 2) Small steering nudge (~10° off straight forward): ZERO camera magnification!
+    cam.snapBehind(playerPos, Math.PI); // yaw = 0
+    for (let i = 0; i < 20; i++) {
+      // Moving forward-right at 5.2 m/s with ~10° lateral component (~0.9 m/s < deadzone)
+      playerPos.x += 0.09;
+      playerPos.z -= 0.51;
       cam.update(0.1, playerPos, 0, [], false, 0, {
         mode: 'follow',
-        playerYaw,
-        moveSpeed: 4.5,
+        playerYaw: Math.PI - 0.17,
+        moveSpeed: 5.2,
       });
     }
-    const desiredBehind = normalizeAngle(playerYaw + Math.PI);
-    expect(Math.abs(normalizeAngle(cam.yaw - desiredBehind))).toBeLessThan(0.08);
+    expect(cam.yaw).toBeCloseTo(0, 4);
 
-    // Free mode: never auto-rotates even while moving
+    // 3) Walking straight toward the camera (+Z): ZERO camera flip!
+    for (let i = 0; i < 15; i++) {
+      playerPos.z += 0.5;
+      cam.update(0.1, playerPos, 0, [], false, 0, {
+        mode: 'follow',
+        playerYaw: 0,
+        moveSpeed: 5.0,
+      });
+    }
+    expect(cam.yaw).toBeCloseTo(0, 4);
+
+    // 4) Sustained deliberate rightward walk (+X at 5.5 m/s): gently swings clockwise behind Seppi!
+    for (let i = 0; i < 25; i++) {
+      playerPos.x += 0.55;
+      cam.update(0.1, playerPos, 0, [], false, 0, {
+        mode: 'follow',
+        playerYaw: Math.PI / 2,
+        moveSpeed: 5.5,
+      });
+    }
+    expect(cam.yaw).toBeLessThan(-0.35);
+    expect(cam.yaw).toBeGreaterThan(-Math.PI / 2 - 0.05);
+
+    // 5) Classic Manual Orbit ('free') mode: never auto-rotates even on sustained sideways walk
+    cam.snapBehind(playerPos, Math.PI);
     cam.yaw = 0.25;
     for (let i = 0; i < 20; i++) {
+      playerPos.x += 0.55;
       cam.update(0.1, playerPos, 0, [], false, 0, {
         mode: 'free',
-        playerYaw,
-        moveSpeed: 4.5,
+        playerYaw: Math.PI / 2,
+        moveSpeed: 5.5,
       });
     }
     expect(cam.yaw).toBeCloseTo(0.25, 3);

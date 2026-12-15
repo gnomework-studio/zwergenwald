@@ -454,8 +454,8 @@ export class GameUI {
             <label class="setting-row">
               <span>Camera Viewpoint</span>
               <select id="set-camera">
-                <option value="follow">Auto-Follow Behind</option>
-                <option value="free">Free Manual Orbit</option>
+                <option value="follow">Gentle Follow Behind</option>
+                <option value="free">Classic Manual Orbit</option>
               </select>
             </label>
             <label class="setting-row">
