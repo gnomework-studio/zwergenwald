@@ -27,8 +27,9 @@ export interface GameEvents {
     buttonLabels?: readonly string[];
   };
   baddieScared: { baddieId: string; name: string };
+  baddieDanced: { baddieId: string; name: string };
   screenShake: { intensity: number; duration: number };
-  openScrapbook: { tab?: 'scrapbook' | 'wardrobe' | 'waldfreunde' };
+  openScrapbook: { tab?: 'scrapbook' | 'wardrobe' | 'waldfreunde' | 'shop' };
   enterInterior: {
     id: 'opa_cottage' | 'klara_bakery' | 'graen_sennerei' | 'schattwald_workshop';
     returnZone: ZoneId;
@@ -51,6 +52,8 @@ export interface GameEvents {
   };
   companionCareVisual: { kind: 'hearts' | 'warm' | 'nap' | 'eat' | 'sparkle' };
   openCompanionCare: void;
+  snowflakesEarned: { amount: number; total: number; reason: string };
+  wishCompleted: { wishId: string; title: string; reward: number };
 }
 
 type Handler<T> = (payload: T) => void;

@@ -4,6 +4,7 @@ import type {
   CompanionElement,
   CompanionFoodId,
   CompanionRecord,
+  DecorationId,
   DialogueLine,
   GameSettings,
   HatStyle,
@@ -21,6 +22,13 @@ import {
   SCARF_CATALOG,
   TRAIL_STAMPS,
 } from '../data/wardrobe';
+import {
+  CLEARING_DECORATIONS,
+  MINI_GAME_MEDAL_CATALOG,
+  SHOP_EXCLUSIVES,
+} from '../data/decorations';
+import { getWishDefinition } from '../data/wishes';
+import type { ActiveGoalView } from '../gameplay/WishManager';
 import type { CompanionMiniGameId } from '../gameplay/CompanionMiniGameRunner';
 import {
   COMPANION_FOODS,
@@ -55,7 +63,12 @@ export interface UICallbacks {
   onEquipScarf: (scarf: ScarfStyle) => void;
   onEquipCompanionAccessory?: (accessory: CompanionAccessoryId) => void;
   onSwitchCompanion?: (companionId: string) => void;
-  onOpenScrapbook: (tab?: 'scrapbook' | 'wardrobe' | 'waldfreunde') => void;
+  onOpenScrapbook: (tab?: 'scrapbook' | 'wardrobe' | 'waldfreunde' | 'shop') => void;
+  onGoalPillClick?: () => void;
+  onSkipWish?: () => void;
+  onBuyDecoration?: (id: DecorationId) => void;
+  onToggleDecoration?: (id: DecorationId) => void;
+  onBuyShopExclusive?: (shopId: string) => void;
   onTogglePhotoMode: () => void;
   onSavePostcard: (frame: PostcardFrame) => void;
   onUpdateSettings: (patch: Partial<GameSettings>) => void;
@@ -76,6 +89,8 @@ export interface UICallbacks {
       | { type: 'give_egg' }
       | { type: 'give_wolp_egg' }
       | { type: 'unlock_horn' }
+      | { type: 'add_snowflakes'; amount: number }
+      | { type: 'spawn_gift' }
       | { type: 'hatch_now' }
       | { type: 'add_growth'; amount: number }
       | { type: 'set_element'; element: CompanionElement }
@@ -96,6 +111,7 @@ export class GameUI {
   private statsPill!: HTMLElement;
   private warmthBar!: HTMLElement;
   private compassBar!: HTMLElement;
+  private goalPill!: HTMLButtonElement;
   private companionHudBtn!: HTMLButtonElement;
   private interactPrompt!: HTMLButtonElement;
   private interactChip!: HTMLElement;
@@ -124,6 +140,7 @@ export class GameUI {
   private tabScrapbookBtn!: HTMLButtonElement;
   private tabWardrobeBtn!: HTMLButtonElement;
   private tabWaldfreundeBtn!: HTMLButtonElement;
+  private tabShopBtn!: HTMLButtonElement;
   private companionModal!: HTMLElement;
   private companionBody!: HTMLElement;
   private namingModal!: HTMLElement;
@@ -155,7 +172,8 @@ export class GameUI {
 
   private activeLines: DialogueLine[] = [];
   private activeLineIndex = 0;
-  private activeScrapbookTab: 'scrapbook' | 'wardrobe' | 'waldfreunde' = 'scrapbook';
+  private activeScrapbookTab: 'scrapbook' | 'wardrobe' | 'waldfreunde' | 'shop' = 'scrapbook';
+  private lastGoalPillText = '';
   private lastScrapbookState: Readonly<SaveDataV1> | null = null;
   private lastCompanionRecord: CompanionRecord | null = null;
   private feedDrawerOpen = false;
@@ -218,6 +236,7 @@ export class GameUI {
 
       <div class="compass-bar" id="compass-bar" aria-label="Alpine Compass"></div>
       <div class="top-banner-stack" id="top-banner-stack">
+        <button class="goal-pill ui-interactive" id="goal-pill" type="button" title="Tap to guide Firefly or open Trail Map"></button>
         <div class="baddie-banner" id="baddie-banner"></div>
         <div class="minigame-banner" id="minigame-banner">
           <div class="minigame-banner-row">
@@ -339,9 +358,10 @@ export class GameUI {
             <button class="bell-mini-btn" id="btn-close-scrapbook" type="button">✕ Close</button>
           </div>
           <div class="scrapbook-tabs">
-            <button class="tab-btn active" id="tab-scrapbook" type="button">🔖 Scrapbook</button>
+            <button class="tab-btn active" id="tab-scrapbook" type="button">🔖 Guide</button>
             <button class="tab-btn" id="tab-wardrobe" type="button">🎩 Wardrobe</button>
-            <button class="tab-btn" id="tab-waldfreunde" type="button">🐾 Waldfreunde</button>
+            <button class="tab-btn" id="tab-waldfreunde" type="button">🐾 Pets</button>
+            <button class="tab-btn" id="tab-shop" type="button">🎁 Shop</button>
           </div>
           <div class="scrapbook-scroll" id="scrapbook-body"></div>
         </div>
@@ -395,6 +415,8 @@ export class GameUI {
             <button class="bell-mini-btn" data-dbg="give_egg" type="button">🥚 Tatzel Egg</button>
             <button class="bell-mini-btn" data-dbg="give_wolp_egg" type="button">🪶 Wolp Egg</button>
             <button class="bell-mini-btn" data-dbg="unlock_horn" type="button">🎺 Unlock Horn</button>
+            <button class="bell-mini-btn" data-dbg="add_snowflakes" type="button">❄️ +100 Snowflakes</button>
+            <button class="bell-mini-btn" data-dbg="spawn_gift" type="button">🌠 Drop Gift</button>
             <button class="bell-mini-btn" data-dbg="hatch_now" type="button">🐣 Hatch Now</button>
             <button class="bell-mini-btn" data-dbg="add_growth" type="button">⬆️ +50 Growth</button>
             <button class="bell-mini-btn" data-dbg="force_evolve" type="button">✨ Force Evolve</button>
@@ -522,6 +544,7 @@ export class GameUI {
     this.statsPill = this.root.querySelector('#hud-stats')!;
     this.warmthBar = this.root.querySelector('#warmth-bar')!;
     this.compassBar = this.root.querySelector('#compass-bar')!;
+    this.goalPill = this.root.querySelector('#goal-pill')!;
     this.companionHudBtn = this.root.querySelector('#btn-companion')!;
     this.interactPrompt = this.root.querySelector('#interact-prompt')!;
     this.interactChip = this.root.querySelector('#interact-chip')!;
@@ -554,6 +577,7 @@ export class GameUI {
     this.tabScrapbookBtn = this.root.querySelector('#tab-scrapbook')!;
     this.tabWardrobeBtn = this.root.querySelector('#tab-wardrobe')!;
     this.tabWaldfreundeBtn = this.root.querySelector('#tab-waldfreunde')!;
+    this.tabShopBtn = this.root.querySelector('#tab-shop')!;
     this.companionModal = this.root.querySelector('#companion-modal')!;
     this.companionBody = this.root.querySelector('#companion-body')!;
     this.namingModal = this.root.querySelector('#naming-modal')!;
@@ -606,6 +630,10 @@ export class GameUI {
 
     this.companionHudBtn.addEventListener('click', () => {
       this.cb.onOpenCompanionCare?.();
+    });
+
+    this.goalPill.addEventListener('click', () => {
+      this.cb.onGoalPillClick?.();
     });
 
     this.evolutionBanner.addEventListener('click', () => {
@@ -701,6 +729,8 @@ export class GameUI {
         if (cmd === 'give_egg') this.cb.onDebugAction?.({ type: 'give_egg' });
         else if (cmd === 'give_wolp_egg') this.cb.onDebugAction?.({ type: 'give_wolp_egg' });
         else if (cmd === 'unlock_horn') this.cb.onDebugAction?.({ type: 'unlock_horn' });
+        else if (cmd === 'add_snowflakes') this.cb.onDebugAction?.({ type: 'add_snowflakes', amount: 100 });
+        else if (cmd === 'spawn_gift') this.cb.onDebugAction?.({ type: 'spawn_gift' });
         else if (cmd === 'hatch_now') this.cb.onDebugAction?.({ type: 'hatch_now' });
         else if (cmd === 'add_growth') this.cb.onDebugAction?.({ type: 'add_growth', amount: 50 });
         else if (cmd === 'force_evolve') this.cb.onDebugAction?.({ type: 'force_evolve' });
@@ -786,6 +816,11 @@ export class GameUI {
 
     this.tabWaldfreundeBtn.addEventListener('click', () => {
       this.activeScrapbookTab = 'waldfreunde';
+      this.renderScrapbookContent();
+    });
+
+    this.tabShopBtn.addEventListener('click', () => {
+      this.activeScrapbookTab = 'shop';
       this.renderScrapbookContent();
     });
 
@@ -1079,7 +1114,8 @@ export class GameUI {
     this.statsPill.innerHTML =
       `🏮 ${valleyLit}/4${summitStar}<span class="stat-label"> Beacons</span>` +
       ` • 🎅 ${state.foundGnomes.length}/${GNOMES.length}<span class="stat-label"> Gnomes</span>` +
-      ` • 🔖 ${state.stamps.length}/${totalStamps}<span class="stat-label"> Stamps</span>${treeTag}`;
+      ` • 🔖 ${state.stamps.length}/${totalStamps}<span class="stat-label"> Stamps</span>` +
+      ` • ❄️ ${state.goldenSnowflakes}${treeTag}`;
 
     const pipCount = Math.max(3, Math.round(maxStamina));
     if (this.warmthBar.childElementCount !== pipCount) {
@@ -1093,6 +1129,23 @@ export class GameUI {
     const children = this.warmthBar.children;
     for (let i = 0; i < children.length; i++) {
       children[i].classList.toggle('filled', stamina >= i + 0.5);
+    }
+  }
+
+  updateGoalPill(goal: ActiveGoalView, hideForAlert: boolean): void {
+    const hasBanner =
+      this.baddieBanner.classList.contains('open') ||
+      this.minigameBanner.classList.contains('open') ||
+      this.toastStack.childElementCount > 0;
+    const shouldHide = hideForAlert || this.isModalOpen || hasBanner;
+    this.goalPill.classList.toggle('visible', !shouldHide);
+    if (shouldHide) return;
+
+    const label = `${goal.icon} ${goal.text} ▸`;
+    if (label !== this.lastGoalPillText) {
+      this.lastGoalPillText = label;
+      this.goalPill.textContent = label;
+      this.goalPill.classList.toggle('is-wish', goal.isWish);
     }
   }
 
@@ -1410,7 +1463,7 @@ export class GameUI {
 
   openScrapbook(
     state: Readonly<SaveDataV1>,
-    initialTab?: 'scrapbook' | 'wardrobe' | 'waldfreunde',
+    initialTab?: 'scrapbook' | 'wardrobe' | 'waldfreunde' | 'shop',
   ): void {
     if (this.titleModal.classList.contains('open')) return;
     if (this.scrapbookModal.classList.contains('open') && !initialTab) {
@@ -1449,9 +1502,69 @@ export class GameUI {
     this.tabScrapbookBtn.classList.toggle('active', this.activeScrapbookTab === 'scrapbook');
     this.tabWardrobeBtn.classList.toggle('active', this.activeScrapbookTab === 'wardrobe');
     this.tabWaldfreundeBtn.classList.toggle('active', this.activeScrapbookTab === 'waldfreunde');
+    this.tabShopBtn.classList.toggle('active', this.activeScrapbookTab === 'shop');
     this.scrapbookBody.innerHTML = '';
 
     if (this.activeScrapbookTab === 'scrapbook') {
+      // Active Rotating Gnome Wish Card + Skip / New Wish button
+      const wishHead = document.createElement('div');
+      wishHead.className = 'scrapbook-section-title';
+      wishHead.textContent = `✨ Active Gnome Wish (${s.wishesCompleted} Completed • ❄️ ${s.goldenSnowflakes} Golden Snowflakes)`;
+      const wishCard = document.createElement('div');
+      wishCard.className = 'stamp-card wish-card';
+      const activeWish = s.activeWish;
+      const wishDef = activeWish ? getWishDefinition(activeWish.id) : undefined;
+      if (activeWish && wishDef) {
+        const progressBadge =
+          wishDef.kind === 'delivery'
+            ? activeWish.pickedUp
+              ? `Deliver to ${wishDef.toGnomeName} (${ZONES[wishDef.toZone!].name})`
+              : `Pick up from ${wishDef.fromGnomeName} (${ZONES[wishDef.fromZone!].name})`
+            : wishDef.targetCount > 1
+              ? `Progress: ${activeWish.progress}/${wishDef.targetCount}`
+              : wishDef.zone !== 'any'
+                ? `Location: ${ZONES[wishDef.zone].name}`
+                : 'Anywhere in Tannheimer Tal';
+        wishCard.innerHTML = `
+          <div class="stamp-card-title">
+            <span>${wishDef.icon} ${wishDef.title}</span>
+            <span>+${wishDef.rewardSnowflakes} ❄️</span>
+          </div>
+          <div class="stamp-card-sub">${progressBadge}</div>
+        `;
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'wardrobe-btn';
+        skipBtn.textContent = '🎲 Skip / Roll New Wish';
+        skipBtn.addEventListener('click', () => this.cb.onSkipWish?.());
+        wishCard.appendChild(skipBtn);
+      } else {
+        wishCard.innerHTML = `
+          <div class="stamp-card-title"><span>✨ Gnome Wishes Unlock Soon!</span><span>🪵</span></div>
+          <div class="stamp-card-sub">Thaw the wooden Trail Signpost in Zwergenwald to begin cozy rotating Gnome Wishes across the valley!</div>
+        `;
+      }
+
+      // 1–3★ Mini-Game Medals Grid
+      const earnedStars = Object.values(s.miniGameMedals).reduce((a, b) => a + b, 0);
+      const maxStars = MINI_GAME_MEDAL_CATALOG.length * 3;
+      const mgHead = document.createElement('div');
+      mgHead.className = 'scrapbook-section-title';
+      mgHead.textContent = `⭐ Mini-Game Medals (${earnedStars}/${maxStars} ★ • Replay Anytime for +15 ❄️!)`;
+      const mgGrid = document.createElement('div');
+      mgGrid.className = 'scrapbook-grid';
+      for (const mg of MINI_GAME_MEDAL_CATALOG) {
+        const stars = s.miniGameMedals[mg.id] ?? 0;
+        const starStr = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
+        const card = document.createElement('div');
+        card.className = `stamp-card${stars > 0 ? ' done' : ''}`;
+        card.innerHTML = `
+          <div class="stamp-card-title"><span>${mg.icon} ${mg.name}</span><span class="medal-stars">${starStr}</span></div>
+          <div class="stamp-card-sub">${mg.zoneLabel}</div>
+        `;
+        mgGrid.appendChild(card);
+      }
+
       // Trail Stamps
       const trailCollected = TRAIL_STAMPS.filter((st) => s.stamps.includes(st.id)).length;
       const stHead = document.createElement('div');
@@ -1522,7 +1635,95 @@ export class GameUI {
         gnGrid.appendChild(card);
       }
 
-      this.scrapbookBody.append(stHead, stGrid, csHead, csGrid, bdHead, bdGrid, gnHead, gnGrid);
+      this.scrapbookBody.append(
+        wishHead,
+        wishCard,
+        mgHead,
+        mgGrid,
+        stHead,
+        stGrid,
+        csHead,
+        csGrid,
+        bdHead,
+        bdGrid,
+        gnHead,
+        gnGrid,
+      );
+    } else if (this.activeScrapbookTab === 'shop') {
+      // 🎁 Gift Shop & Zwergenwald Clearing Decorating!
+      const banner = document.createElement('div');
+      banner.className = 'shop-balance-banner';
+      banner.innerHTML = `
+        <div class="shop-balance-count">❄️ ${s.goldenSnowflakes} Golden Snowflakes</div>
+        <div class="shop-balance-sub">Earn ❄️ from Gnome Wishes, Snow-Balloons, Shooting-Star Gifts, Sled Big Air & Mini-Game Replays!</div>
+      `;
+
+      const decorHead = document.createElement('div');
+      decorHead.className = 'scrapbook-section-title';
+      decorHead.textContent = `🎄 Zwergenwald Clearing Decorations (${s.ownedDecorations.length}/${CLEARING_DECORATIONS.length} Owned • Live in 3D!)`;
+      const decorGrid = document.createElement('div');
+      decorGrid.className = 'scrapbook-grid';
+
+      for (const dec of CLEARING_DECORATIONS) {
+        const owned = s.ownedDecorations.includes(dec.id);
+        const enabled = s.enabledDecorations.includes(dec.id);
+        const canAfford = s.goldenSnowflakes >= dec.cost;
+        const card = document.createElement('div');
+        card.className = `stamp-card${owned && enabled ? ' done' : ''}`;
+        card.innerHTML = `
+          <div class="stamp-card-title"><span>${dec.icon} ${dec.name}</span><span>${owned ? (enabled ? '✨ Placed' : 'Stored') : `${dec.cost} ❄️`}</span></div>
+          <div class="stamp-card-sub">${dec.description}</div>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `wardrobe-btn${owned && enabled ? ' equipped' : ''}`;
+        if (owned) {
+          btn.textContent = enabled ? 'Placed ✓ (Tap to Hide)' : 'Place in Clearing ✨';
+          btn.addEventListener('click', () => this.cb.onToggleDecoration?.(dec.id));
+        } else {
+          btn.disabled = !canAfford;
+          btn.textContent = canAfford ? `Buy & Place (${dec.cost} ❄️)` : `Need ${dec.cost} ❄️`;
+          btn.addEventListener('click', () => this.cb.onBuyDecoration?.(dec.id));
+        }
+        card.appendChild(btn);
+        decorGrid.appendChild(card);
+      }
+
+      const exclHead = document.createElement('div');
+      exclHead.className = 'scrapbook-section-title';
+      exclHead.textContent = '✨ Gift Shop Exclusives & Pet Treats';
+      const exclGrid = document.createElement('div');
+      exclGrid.className = 'scrapbook-grid';
+
+      for (const item of SHOP_EXCLUSIVES) {
+        const owned = !item.repeatable && s.shopUnlockedCosmetics.includes(item.itemId);
+        const canAfford = s.goldenSnowflakes >= item.cost;
+        const card = document.createElement('div');
+        card.className = `stamp-card${owned ? ' done' : ''}`;
+        card.innerHTML = `
+          <div class="stamp-card-title"><span>${item.icon} ${item.name}</span><span>${owned ? '✅ Owned' : `${item.cost} ❄️`}</span></div>
+          <div class="stamp-card-sub">${item.description}</div>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `wardrobe-btn${owned ? ' equipped' : ''}`;
+        if (owned) {
+          btn.disabled = true;
+          btn.textContent = 'Owned (Wear in 🎩 Wardrobe)';
+        } else {
+          btn.disabled = !canAfford;
+          btn.textContent = canAfford
+            ? item.repeatable
+              ? `Give Treat (${item.cost} ❄️)`
+              : `Unlock & Wear (${item.cost} ❄️)`
+            : `Need ${item.cost} ❄️`;
+          btn.addEventListener('click', () => this.cb.onBuyShopExclusive?.(item.id));
+        }
+        card.appendChild(btn);
+        exclGrid.appendChild(card);
+      }
+
+      this.scrapbookBody.append(banner, decorHead, decorGrid, exclHead, exclGrid);
     } else if (this.activeScrapbookTab === 'wardrobe') {
       // Cozy Gnome Wardrobe + Waldfreund Accessories!
       const hatTitle = document.createElement('div');
@@ -1614,7 +1815,7 @@ export class GameUI {
 
       this.scrapbookBody.append(hatTitle, hatGrid, scarfTitle, scarfGrid, accTitle, accGrid);
     } else {
-      // 🐾 Waldfreunde Tab: Raised Friends (Cottage Roster) + 20-Form Field Guide!
+      // 🐾 Waldfreunde Tab: Raised Friends (Cottage Roster) + 28-Form Field Guide!
       const owned = s.companions.owned;
       const discoveredSet = new Set(s.companions.discoveredForms);
       for (const c of owned) discoveredSet.add(c.formId);
@@ -1752,28 +1953,42 @@ export class GameUI {
 
   openTrailSign(currentZone: ZoneId, state: Readonly<SaveDataV1>): void {
     this.trailGrid.innerHTML = '';
+    const activeWish = state.activeWish;
+    const wishDef = activeWish ? getWishDefinition(activeWish.id) : undefined;
+    const wishTargetZone: ZoneId | null =
+      activeWish && wishDef
+        ? wishDef.kind === 'delivery'
+          ? (activeWish.pickedUp ? wishDef.toZone : wishDef.fromZone) ?? null
+          : wishDef.zone !== 'any'
+            ? wishDef.zone
+            : null
+        : null;
+
     for (const id of ZONE_ORDER) {
       const meta = ZONES[id];
       const lit = state.litBeacons.includes(id);
       const isCurrent = id === currentZone;
       const locked = !state.trailSignThawed && id !== 'zwergenwald';
+      const isWishZone = wishTargetZone === id && !locked;
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `trail-dest-btn${isCurrent ? ' current' : ''}`;
+      btn.className = `trail-dest-btn${isCurrent ? ' current' : ''}${isWishZone ? ' wish-target' : ''}`;
       btn.disabled = locked || isCurrent;
       const isBonus = !VALLEY_BEACON_ZONES.includes(id);
-      const badge = lit
-        ? isBonus
-          ? '⭐ Bonus Lit'
-          : '🏮 Lit'
-        : locked
-          ? '❄️ Frozen'
-          : id === 'neunerkoepfle'
-            ? '🚡 Bonus Peak'
-            : isBonus
-              ? '🌲 Explorer Wing'
-              : '✨ Open';
+      const badge = isWishZone
+        ? '✨ Active Wish'
+        : lit
+          ? isBonus
+            ? '⭐ Bonus Lit'
+            : '🏮 Lit'
+          : locked
+            ? '❄️ Frozen'
+            : id === 'neunerkoepfle'
+              ? '🚡 Bonus Peak'
+              : isBonus
+                ? '🌲 Explorer Wing'
+                : '✨ Open';
       btn.innerHTML = `
         <div class="trail-dest-title">
           <span>${meta.name}</span>

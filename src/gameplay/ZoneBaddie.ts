@@ -92,6 +92,7 @@ export class ZoneBaddie {
     this.mode = 'DANCING';
     this.danceTimer = 3.5;
     particles.emitSparkles(this.position.clone().add(new THREE.Vector3(0, 1.8, 0)), 0xffe066, 18);
+    bus.emit('baddieDanced', { baddieId: this.config.id, name: this.config.name });
     bus.emit('toast', {
       message: `🎺 ${this.config.name} stopped to do an Alpine jig!`,
       duration: 2200,

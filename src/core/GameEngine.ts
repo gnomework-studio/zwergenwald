@@ -19,6 +19,7 @@ import { PlayerController } from '../gameplay/PlayerController';
 import { QuestManager } from '../gameplay/QuestManager';
 import { SnowballSystem } from '../gameplay/SnowballSystem';
 import { AlpenhornSystem } from '../gameplay/AlpenhornSystem';
+import { ValleyEventsSystem } from '../gameplay/ValleyEventsSystem';
 import { CompanionController } from '../gameplay/CompanionController';
 import { getActivePassivePerk } from '../gameplay/CompanionManager';
 import {
@@ -65,6 +66,7 @@ export class GameEngine {
   private readonly firefly = new GuidingFirefly();
   private readonly finale = new FinaleDirector();
   private readonly snowballs: SnowballSystem;
+  private readonly valleyEvents: ValleyEventsSystem;
   private readonly alpenhorn = new AlpenhornSystem();
   private readonly companionCtrl = new CompanionController();
   private readonly companionGames: CompanionMiniGameRunner;
@@ -85,6 +87,9 @@ export class GameEngine {
   private rafId = 0;
   private bellMiniGameActive = false;
   private wasGrounded = true;
+  private sledAirTime = 0;
+  private parcelSparkleTimer = 0;
+  private lastBaddieJigSnowflakeTime = -99;
   private sledSprayTimer = 0;
   private sledBellTimer = 0;
   private hearthCrackleTimer = 0;
@@ -142,6 +147,13 @@ export class GameEngine {
     this.scene.add(this.snowballs.group);
 
     this.quests = new QuestManager(this.saveManager, this.bus);
+    this.valleyEvents = new ValleyEventsSystem(
+      this.bus,
+      this.quests,
+      this.particles,
+      this.snowballs,
+    );
+    this.scene.add(this.valleyEvents.group);
     this.audio = new AudioEngine(this.settingsManager.get());
 
     // Create Seppi (with live 3D Wardrobe cosmetics!)
@@ -227,6 +239,27 @@ export class GameEngine {
       onOpenScrapbook: (tab) => {
         this.audio.unlock();
         this.ui.openScrapbook(this.quests.getState(), tab);
+      },
+      onGoalPillClick: () => {
+        this.audio.unlock();
+        this.handleGoalPillClick();
+      },
+      onSkipWish: () => {
+        this.audio.unlock();
+        this.quests.wishes.skipActiveWish();
+        this.valleyEvents.syncOrnaments();
+      },
+      onBuyDecoration: (id) => {
+        this.audio.unlock();
+        this.quests.buyDecoration(id);
+      },
+      onToggleDecoration: (id) => {
+        this.audio.unlock();
+        this.quests.toggleDecoration(id);
+      },
+      onBuyShopExclusive: (shopId) => {
+        this.audio.unlock();
+        this.quests.buyShopExclusive(shopId);
       },
       onTogglePhotoMode: () => {
         this.togglePhotoMode();
@@ -329,6 +362,12 @@ export class GameEngine {
         } else if (act.type === 'unlock_horn') {
           this.quests.unlockAlpenhorn();
           this.syncPlayerFromQuests();
+        } else if (act.type === 'add_snowflakes') {
+          this.quests.earnSnowflakes(act.amount, 'Parent Debug');
+        } else if (act.type === 'spawn_gift') {
+          if (!this.valleyEvents.spawnShootingStarGift(this.player.position)) {
+            this.ui.showToast('A Shooting-Star Gift is already active nearby!', 2400);
+          }
         } else if (act.type === 'hatch_now') {
           if (!cm.hatchActiveEgg()) {
             this.ui.showToast('No egg active to hatch.', 2200);
@@ -400,6 +439,13 @@ export class GameEngine {
     this.bus.on('baddieScared', ({ baddieId, name }) => {
       this.quests.markBaddieScared(baddieId, name);
     });
+    this.bus.on('baddieDanced', () => {
+      this.quests.wishes.onTrigger('baddie_jig');
+      if (this.elapsed - this.lastBaddieJigSnowflakeTime >= 8) {
+        this.lastBaddieJigSnowflakeTime = this.elapsed;
+        this.quests.earnSnowflakes(8, 'Alpine Jig!', true);
+      }
+    });
     this.bus.on('refillWarmth', () => {
       this.player.stamina = this.player.maxStamina;
     });
@@ -423,6 +469,14 @@ export class GameEngine {
     this.bus.on('openDialogue', ({ gnomeId }) => {
       this.audio.unlock();
       this.audio.playGnomeVoice(gnomeId);
+      const deliveryOutcome = this.quests.wishes.onGnomeTalked(gnomeId);
+      if (deliveryOutcome.handled) {
+        this.particles.emitSparkles(
+          this.player.position.clone().add(new THREE.Vector3(0, 1.3, 0)),
+          0xffe484,
+          24,
+        );
+      }
       const lines = buildGnomeDialogue(gnomeId, this.quests.getState());
       this.ui.openDialogue(lines, gnomeId);
     });
@@ -592,6 +646,44 @@ export class GameEngine {
     this.ui.showToast(`✨ Guiding Lantern Firefly drifts toward: ${nearest.label}`, 2600);
   }
 
+  private handleGoalPillClick(): void {
+    if (!this.activeZone) return;
+    if (this.activeInterior) {
+      this.ui.showToast('Step outside into the snow to follow your goal!', 2600);
+      return;
+    }
+    const goal = this.quests.wishes.getGoalView();
+    if (
+      goal.targetZone &&
+      goal.targetZone !== this.activeZone.id &&
+      this.quests.getState().trailSignThawed
+    ) {
+      this.ui.openTrailSign(this.activeZone.id, this.quests.getState());
+      return;
+    }
+
+    // Guide directly to active goal gnome or Lost Ornament / Gift Drop in this zone!
+    if (goal.targetGnomeId) {
+      const gnomeItem = this.activeZone.interactables.find(
+        (it) => it.id === `gnome:${goal.targetGnomeId}`,
+      );
+      if (gnomeItem) {
+        this.firefly.launch(this.player.position, gnomeItem.position);
+        this.ui.showToast(`✨ Guiding Firefly drifts toward ${gnomeItem.label}!`, 2600);
+        return;
+      }
+    }
+
+    const eventPt = this.valleyEvents.getGuidancePoint(this.player.position);
+    if (eventPt) {
+      this.firefly.launch(this.player.position, eventPt);
+      this.ui.showToast('✨ Guiding Firefly drifts toward a glowing valley surprise!', 2600);
+      return;
+    }
+
+    this.launchGuidingFirefly();
+  }
+
   private handleDialogueAction(action: string): void {
     switch (action) {
       case 'unlock_lantern':
@@ -739,6 +831,7 @@ export class GameEngine {
         this.activeZone = null;
       }
       this.activeInterior = { id, returnZone, returnPos };
+      this.valleyEvents.clear();
       this.snowballs.clearTargetsAndProjectiles();
       this.snowTrails.clear(24);
       const ctx = {
@@ -879,6 +972,9 @@ export class GameEngine {
     this.cameraRig.snapBehind(this.player.position, this.player.yaw);
 
     this.quests.setCurrentZone(zoneId);
+    this.quests.wishes.ensureActiveWish();
+    this.valleyEvents.onZoneLoaded(zoneId, this.activeZone.terrain);
+    this.sledAirTime = 0;
     this.atmosphere.setAct(this.quests.getCurrentAct(), immediateAct);
     this.audio.setZoneAndProgress(zoneId, this.quests.getState().litBeacons.length);
   }
@@ -949,11 +1045,28 @@ export class GameEngine {
           this.ui.isModalOpen || aimingFreeze,
         );
 
+        if (this.player.mode === 'SLEDDING' && !this.player.grounded && !this.ui.isModalOpen) {
+          this.sledAirTime += fixedDt;
+        } else if (this.player.mode !== 'SLEDDING') {
+          this.sledAirTime = 0;
+        }
+
         if (fb.jumped) {
           this.playerRig.triggerSquash(1.24);
         } else if (!this.wasGrounded && this.player.grounded) {
           this.playerRig.triggerSquash(0.78);
           this.audio.playSfx('snowStep', 0.78);
+          if (this.player.mode === 'SLEDDING' && this.sledAirTime >= 0.55) {
+            this.particles.emitSparkles(
+              this.player.position.clone().add(new THREE.Vector3(0, 0.7, 0)),
+              0xffe484,
+              18,
+            );
+            this.audio.playSfx('collect', 1.15);
+            this.quests.earnSnowflakes(6, 'Sled Big Air!');
+            this.quests.wishes.onTrigger('sled_jump');
+          }
+          this.sledAirTime = 0;
         }
         this.wasGrounded = this.player.grounded;
 
@@ -1002,6 +1115,11 @@ export class GameEngine {
                 this.particles,
               );
               this.quests.companions.onAlpenhornHeard();
+              if (this.activeZone.id === 'fuessener_joechle') {
+                this.quests.wishes.onTrigger('horn_ice_cave');
+              } else if (this.activeZone.id === 'gimpelhaus') {
+                this.quests.wishes.onTrigger('horn_gimpelhaus');
+              }
             }
           }
           if (fb.trailStamp && (fb.surface === 'snow' || fb.surface === 'path')) {
@@ -1011,6 +1129,19 @@ export class GameEngine {
               this.player.yaw,
               this.player.mode === 'SLEDDING',
             );
+          }
+
+          // Golden sparkle trail behind Seppi while carrying a Special Delivery parcel!
+          if (!this.activeInterior && this.quests.wishes.isCarryingParcel() && fb.speed > 0.6) {
+            this.parcelSparkleTimer -= fixedDt;
+            if (this.parcelSparkleTimer <= 0) {
+              this.parcelSparkleTimer = 0.26;
+              this.particles.emitSparkles(
+                this.player.position.clone().add(new THREE.Vector3(0, 1.0, 0)),
+                0xffe484,
+                3,
+              );
+            }
           }
 
           // Rooster-tail snow spray & festive sleigh bells while carving on the wooden sled!
@@ -1055,6 +1186,15 @@ export class GameEngine {
 
           this.updateInteractions(fixedDt, input.interactPressed);
           this.activeZone.update(fixedDt, this.elapsed, this.player, input);
+        }
+
+        if (!this.activeInterior) {
+          this.valleyEvents.update(
+            fixedDt,
+            this.elapsed,
+            this.player.position,
+            this.ui.isModalOpen || this.bellMiniGameActive,
+          );
         }
 
         // Update global snowball aiming (with mouse cursor raycast!) across outdoor zones
@@ -1211,6 +1351,13 @@ export class GameEngine {
         compassPts,
         Boolean(baddieState?.active) || Boolean(this.activeInterior),
       );
+      this.ui.updateGoalPill(
+        this.quests.wishes.getGoalView(),
+        Boolean(baddieState?.active) ||
+          Boolean(this.activeInterior) ||
+          this.bellMiniGameActive ||
+          Boolean(this.companionGames.activeGame),
+      );
     }
 
     if (this.bloomEnabled) {
@@ -1230,7 +1377,11 @@ export class GameEngine {
     let best: Interactable | null = null;
     let bestScore = -Infinity;
 
-    for (const item of this.activeZone.interactables) {
+    const allInteractables = this.activeInterior
+      ? this.activeZone.interactables
+      : [...this.activeZone.interactables, ...this.valleyEvents.getInteractables()];
+
+    for (const item of allInteractables) {
       if (!item.enabled) continue;
       const dist = this.player.position.distanceTo(item.position);
       if (dist <= item.radius) {

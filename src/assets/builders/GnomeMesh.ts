@@ -245,6 +245,34 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
       crest.position.set(0, 0.68, -0.09);
       crest.name = 'wardrobe_star';
       g.add(brim, goldBand, crest);
+    } else if (style === 'frost_tiara') {
+      const iceMat = new THREE.MeshStandardMaterial({
+        color: 0xbef5ff,
+        emissive: 0x45d2ff,
+        emissiveIntensity: 1.05,
+        roughness: 0.18,
+        metalness: 0.35,
+        flatShading: true,
+      });
+      const velvetCap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.44, 8), flatMat(0x28568f, 0.72));
+      velvetCap.position.y = 0.2;
+      velvetCap.rotation.x = -0.1;
+      velvetCap.castShadow = true;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.04, 6, 14), iceMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.06;
+      const centerSpire = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), iceMat);
+      centerSpire.scale.set(0.65, 1.55, 0.55);
+      centerSpire.position.set(0, 0.26, 0.29);
+      centerSpire.name = 'wardrobe_star';
+      for (const sx of [-0.18, 0.18]) {
+        const sideSpire = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), iceMat);
+        sideSpire.scale.set(0.65, 1.35, 0.55);
+        sideSpire.position.set(sx, 0.2, 0.22);
+        sideSpire.rotation.z = sx > 0 ? -0.25 : 0.25;
+        g.add(sideSpire);
+      }
+      g.add(velvetCap, band, centerSpire);
     } else {
       const hatBrim = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.62, 8), flatMat(hatColor, 0.78));
       hatBrim.position.y = 0.27;
@@ -319,6 +347,8 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
   let hatWobble = 0;
   let squashY = 1.0;
   let currentHatStyle: HatStyle = opts.isKrampus ? 'krampus_horns' : 'classic';
+  let currentScarfStyle: ScarfStyle = 'gold';
+  const tmpScarfColor = new THREE.Color();
 
   return {
     root,
@@ -355,6 +385,7 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
         hatPivot.add(activeHatMesh);
         currentHatStyle = hat;
       }
+      currentScarfStyle = scarf;
       const scarfHex =
         scarf === 'frost_ice'
           ? 0x8de2ff
@@ -362,10 +393,15 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
             ? 0xd9383a
             : scarf === 'toymaker_stripe'
               ? 0xe84a5f
-              : 0xf2c94c;
+              : scarf === 'aurora_rainbow'
+                ? 0x6ff5d2
+                : 0xf2c94c;
       scarfMat.color.setHex(scarfHex);
-      scarfMat.emissive.setHex(scarf === 'frost_ice' ? 0x3596c4 : 0x000000);
-      scarfMat.emissiveIntensity = scarf === 'frost_ice' ? 0.35 : 0;
+      scarfMat.emissive.setHex(
+        scarf === 'frost_ice' ? 0x3596c4 : scarf === 'aurora_rainbow' ? 0x3cd4b8 : 0x000000,
+      );
+      scarfMat.emissiveIntensity =
+        scarf === 'frost_ice' ? 0.35 : scarf === 'aurora_rainbow' ? 0.55 : 0;
       scarfStripe.visible = scarf === 'toymaker_stripe';
     },
     triggerSquash(scaleY: number) {
@@ -417,6 +453,12 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
       hatPivot.rotation.x += (hatWobble - hatPivot.rotation.x) * Math.min(1, dt * 10);
       const star = activeHatMesh.getObjectByName('wardrobe_star');
       if (star) star.rotation.y = time * 2.4;
+
+      if (currentScarfStyle === 'aurora_rainbow') {
+        tmpScarfColor.setHSL((time * 0.18) % 1, 0.8, 0.62);
+        scarfMat.color.copy(tmpScarfColor);
+        scarfMat.emissive.copy(tmpScarfColor);
+      }
 
       scarfTail.rotation.x =
         mode === 'GLIDING' || isSledding

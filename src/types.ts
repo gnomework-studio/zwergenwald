@@ -24,9 +24,10 @@ export type HatStyle =
   | 'krampus_horns'
   | 'edelweiss_baker'
   | 'golden_star'
-  | 'stargazer';
+  | 'stargazer'
+  | 'frost_tiara';
 
-export type ScarfStyle = 'gold' | 'frost_ice' | 'holly_red' | 'toymaker_stripe';
+export type ScarfStyle = 'gold' | 'frost_ice' | 'holly_red' | 'toymaker_stripe' | 'aurora_rainbow';
 
 export type CompanionSpecies = 'tatzelwurm' | 'wolpertinger';
 
@@ -44,7 +45,26 @@ export type CompanionAccessoryId =
   | 'bell_collar'
   | 'matching_scarf'
   | 'edelweiss_crown'
-  | 'starlight_collar';
+  | 'starlight_collar'
+  | 'mini_santa_cap';
+
+export type DecorationId =
+  | 'candy_arch'
+  | 'cocoa_cart'
+  | 'snowman_band'
+  | 'fairy_canopy'
+  | 'nutcrackers'
+  | 'ice_carousel'
+  | 'pet_playground'
+  | 'aurora_fountain';
+
+export type WishKind = 'delivery' | 'ornaments' | 'challenge' | 'encore';
+
+export interface ActiveWishRecord {
+  id: string;
+  progress: number;
+  pickedUp: boolean;
+}
 
 export type CompanionFoodId =
   | 'lebkuchen'
@@ -110,7 +130,7 @@ export interface GameSettings {
 }
 
 export interface SaveDataV1 {
-  version: 4;
+  version: 5;
   currentZone: ZoneId;
   litBeacons: ZoneId[];
   foundGnomes: string[];
@@ -136,6 +156,14 @@ export interface SaveDataV1 {
   playtimeSeconds: number;
   updatedAt: number;
   companions: CompanionSaveState;
+  goldenSnowflakes: number;
+  wishesCompleted: number;
+  activeWish: ActiveWishRecord | null;
+  recentWishIds: string[];
+  ownedDecorations: DecorationId[];
+  enabledDecorations: DecorationId[];
+  shopUnlockedCosmetics: string[];
+  miniGameMedals: Record<string, 1 | 2 | 3>;
 }
 
 export interface ZoneMeta {

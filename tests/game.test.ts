@@ -58,6 +58,10 @@ import { createGnomeRig } from '../src/assets/builders/GnomeMesh';
 import { buildFuessenerJoechleZone } from '../src/world/zones/FuessenerJoechleZone';
 import { buildGimpelhausZone } from '../src/world/zones/GimpelhausZone';
 import { CottageCompanions } from '../src/gameplay/CottageCompanions';
+import { ClearingDecorations } from '../src/assets/builders/ClearingDecorations';
+import { ValleyEventsSystem } from '../src/gameplay/ValleyEventsSystem';
+import { CLEARING_DECORATIONS, SHOP_EXCLUSIVES } from '../src/data/decorations';
+import { WISH_CATALOG } from '../src/data/wishes';
 import { renderCompanionFormSvg } from '../src/ui/CompanionPortraits';
 import type { CompanionAccessoryId, Interactable, ScarfStyle } from '../src/types';
 
@@ -236,7 +240,7 @@ describe('v2.0 Migration, Scrapbook, Wardrobe & Neunerköpfle Gipfelbuch', () =>
       trailSignThawed: true,
     };
     const migrated = migrateSave(legacyV1);
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(5);
     expect(migrated.currentZone).toBe('tannheim');
     expect(migrated.litBeacons).toEqual(['zwergenwald', 'haldensee']);
     expect(migrated.unlockedItems.sled).toBe(true);
@@ -403,7 +407,7 @@ describe('Waldfreund Phase 1: Save v3, Migration, Evolution, Care & CompanionMes
     };
 
     const migrated = migrateSave(realisticV2Fixture);
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(5);
     expect(migrated.currentZone).toBe('neunerkoepfle');
     expect(migrated.litBeacons).toEqual(realisticV2Fixture.litBeacons);
     expect(migrated.foundGnomes).toEqual(realisticV2Fixture.foundGnomes);
@@ -892,7 +896,7 @@ describe('Expansion v4 Phase A: Save v4, Wolpertinger, Cozy Perks, Brass Alpenho
     };
 
     const migrated = migrateSave(legacyV3);
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(5);
     expect(migrated.unlockedItems.alpenhorn).toBe(false);
     expect(migrated.companions.owned.length).toBe(1);
     expect(migrated.companions.owned[0].species).toBe('tatzelwurm');
@@ -1361,6 +1365,236 @@ describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
     expect(hits).toBe(1);
   });
 });
+
+describe('v5 Living Christmas Valley: Wishes, Snowflakes, Decor Shop & Valley Events', () => {
+  it('migrates a v4 save cleanly to v5 and sanitizes invalid decorations and shop items', () => {
+    const legacyV4 = {
+      ...createFreshSave(),
+      version: 4,
+      currentZone: 'gimpelhaus',
+      litBeacons: ['zwergenwald', 'haldensee', 'gimpelhaus'],
+      goldenSnowflakes: undefined,
+      ownedDecorations: ['candy_arch', 'bogus_decor'],
+      enabledDecorations: ['candy_arch', 'not_owned_decor'],
+      shopUnlockedCosmetics: ['frost_tiara', 'invalid_item'],
+      miniGameMedals: { snowball_toss: 3, bogus_score: 99 },
+    };
+
+    const migrated = migrateSave(legacyV4);
+    expect(migrated.version).toBe(5);
+    expect(migrated.currentZone).toBe('gimpelhaus');
+    expect(migrated.litBeacons).toEqual(['zwergenwald', 'haldensee', 'gimpelhaus']);
+    expect(migrated.goldenSnowflakes).toBe(0);
+    expect(migrated.ownedDecorations).toEqual(['candy_arch']);
+    expect(migrated.enabledDecorations).toEqual(['candy_arch']);
+    expect(migrated.shopUnlockedCosmetics).toEqual(['frost_tiara']);
+    expect(migrated.miniGameMedals.snowball_toss).toBe(3);
+    expect(migrated.miniGameMedals.bogus_score).toBe(3);
+  });
+
+  it('runs WishManager deliveries, lost ornaments, challenges, non-repeating skips, and Goal Pill views', () => {
+    const storage = new MemoryStorage();
+    const sm = new SaveManager(storage);
+    const bus = new EventBus();
+    const qm = new QuestManager(sm, bus);
+
+    // Before thawing trail sign: Goal Pill gently guides early story steps
+    expect(qm.wishes.getGoalView().isWish).toBe(false);
+    qm.unlockLantern();
+    expect(qm.wishes.getGoalView().text).toContain('Trail Sign');
+
+    // Thawing Trail Sign automatically rolls an Active Gnome Wish!
+    qm.thawTrailSign();
+    expect(qm.getState().activeWish).not.toBeNull();
+    expect(qm.wishes.getGoalView().isWish).toBe(true);
+    expect(WISH_CATALOG.length).toBeGreaterThanOrEqual(16);
+
+    // Force a Special Delivery wish and complete pickup -> delivery
+    const mutableState = qm.getState() as ReturnType<typeof createFreshSave>;
+    mutableState.activeWish = {
+      id: 'deliv_klara_frieda',
+      progress: 0,
+      pickedUp: false,
+    };
+    expect(qm.wishes.isCarryingParcel()).toBe(false);
+    expect(qm.wishes.onGnomeTalked('klara')).toEqual({ handled: true, completed: false });
+    expect(qm.wishes.isCarryingParcel()).toBe(true);
+    expect(qm.wishes.getGoalView().targetZone).toBe('graen_alm');
+
+    const beforeSnowflakes = qm.getState().goldenSnowflakes;
+    expect(qm.wishes.onGnomeTalked('frieda')).toEqual({ handled: true, completed: true });
+    expect(qm.getState().wishesCompleted).toBe(1);
+    expect(qm.getState().goldenSnowflakes).toBe(beforeSnowflakes + 35);
+    expect(qm.getState().activeWish?.id).not.toBe('deliv_klara_frieda');
+
+    // Lost Ornament wish: 3 ornaments complete the wish
+    mutableState.activeWish = {
+      id: 'orn_zwergenwald',
+      progress: 0,
+      pickedUp: false,
+    };
+    expect(qm.wishes.onOrnamentCollected('haldensee')).toBe(false);
+    expect(qm.wishes.onOrnamentCollected('zwergenwald')).toBe(true);
+    expect(qm.wishes.onOrnamentCollected('zwergenwald')).toBe(true);
+    expect(qm.wishes.onOrnamentCollected('zwergenwald')).toBe(true);
+    expect(qm.getState().wishesCompleted).toBe(2);
+
+    // Challenge trigger (Pop 5 Snow-Balloons)
+    mutableState.activeWish = {
+      id: 'chal_balloons',
+      progress: 0,
+      pickedUp: false,
+    };
+    for (let i = 0; i < 5; i++) {
+      expect(qm.wishes.onTrigger('balloon_pop')).toBe(true);
+    }
+    expect(qm.getState().wishesCompleted).toBe(3);
+
+    // Skip rolls a fresh wish with zero penalty
+    const currentId = qm.getState().activeWish?.id;
+    const skipped = qm.wishes.skipActiveWish();
+    expect(skipped).not.toBeNull();
+    expect(skipped!.id).not.toBe(currentId);
+  });
+
+  it('tracks Golden Snowflakes economy, mini-game replays + 1-3 star medals, Shop cosmetics, and 3D ClearingDecorations', () => {
+    const storage = new MemoryStorage();
+    const sm = new SaveManager(storage);
+    const bus = new EventBus();
+    const qm = new QuestManager(sm, bus);
+
+    // First mini-game completion awards +20 ❄️ & 3★ medal; replay awards +15 ❄️!
+    expect(qm.completeMiniGame('snowball_toss', 2)).toBe(true);
+    expect(qm.getState().goldenSnowflakes).toBe(20);
+    expect(qm.getState().miniGameMedals.snowball_toss).toBe(2);
+    expect(qm.completeMiniGame('snowball_toss', 3)).toBe(false);
+    expect(qm.getState().goldenSnowflakes).toBe(35);
+    expect(qm.getState().miniGameMedals.snowball_toss).toBe(3);
+
+    // Give enough snowflakes to test purchasing decorations & shop exclusives
+    qm.earnSnowflakes(300, 'Test Grant', true);
+    expect(CLEARING_DECORATIONS.length).toBe(8);
+    expect(SHOP_EXCLUSIVES.length).toBe(4);
+
+    // Buy & toggle a Zwergenwald Clearing Decoration
+    expect(qm.buyDecoration('candy_arch')).toBe(true);
+    expect(qm.getState().ownedDecorations).toContain('candy_arch');
+    expect(qm.getState().enabledDecorations).toContain('candy_arch');
+    expect(qm.toggleDecoration('candy_arch')).toBe(true);
+    expect(qm.getState().enabledDecorations).not.toContain('candy_arch');
+    expect(qm.toggleDecoration('candy_arch')).toBe(true);
+    expect(qm.getState().enabledDecorations).toContain('candy_arch');
+
+    // Buy all 3 Shop-Exclusive cosmetics + repeatable Star-Berry Treat
+    qm.companions.giveEgg('tatzelwurm');
+    qm.companions.hatchActiveEgg();
+    qm.companions.debugSetMeters(40);
+    expect(qm.buyShopExclusive('shop_star_berry_treat')).toBe(true);
+    expect(qm.companions.getActive()!.meters.hunger).toBe(100);
+    expect(qm.companions.getActive()!.growthPoints).toBeGreaterThanOrEqual(30);
+
+    expect(qm.buyShopExclusive('shop_frost_tiara')).toBe(true);
+    expect(qm.buyShopExclusive('shop_aurora_rainbow')).toBe(true);
+    expect(qm.buyShopExclusive('shop_mini_santa_cap')).toBe(true);
+    expect(qm.getState().equippedHat).toBe('frost_tiara');
+    expect(qm.getState().equippedScarf).toBe('aurora_rainbow');
+    expect(qm.companions.getActive()!.accessory).toBe('mini_santa_cap');
+
+    // Verify new cosmetics appear unlocked in Wardrobe catalogs & render cleanly in 3D
+    expect(HAT_CATALOG.find((h) => h.id === 'frost_tiara')!.isUnlocked(qm.getState())).toBe(true);
+    expect(SCARF_CATALOG.find((s) => s.id === 'aurora_rainbow')!.isUnlocked(qm.getState())).toBe(true);
+    expect(
+      COMPANION_ACCESSORY_CATALOG.find((a) => a.id === 'mini_santa_cap')!.isUnlocked(qm.getState()),
+    ).toBe(true);
+
+    const rig = createGnomeRig({ withLantern: true });
+    rig.setCosmetics('frost_tiara', 'aurora_rainbow');
+    rig.animate(1 / 60, 2.0, 'GROUNDED', 1.5);
+
+    const babyForm = COMPANION_FORMS.find((f) => f.id === 'baby_wurmchen')!;
+    const compRig = createCompanionRig(babyForm);
+    compRig.setAccessory('mini_santa_cap', 'aurora_rainbow');
+    compRig.setAccessory('matching_scarf', 'aurora_rainbow');
+    compRig.animate({
+      dt: 1 / 60,
+      time: 1.5,
+      speed: 1.5,
+      sitting: false,
+      napping: false,
+      droopy: false,
+      gliding: false,
+      sledding: false,
+      reducedMotion: false,
+      onScreen: true,
+      auraColor: 0xffe484,
+      crackLevel: 0,
+    });
+    compRig.dispose();
+
+    // Verify all 8 3D ClearingDecorations build, toggle, animate, and dispose cleanly
+    const terrain = new HeightmapTerrain(132, () => 0, () => 'snow');
+    const particles = new ParticleSystem();
+    const interactables: Interactable[] = [];
+    const decor = new ClearingDecorations(terrain, qm, bus, particles, interactables);
+    expect(decor.getVisibleCount()).toBe(0);
+    decor.refresh(CLEARING_DECORATIONS.map((d) => d.id));
+    expect(decor.getVisibleCount()).toBe(8);
+    decor.update(1 / 60, 2.0);
+    // Cocoa cart interactable should be enabled & clickable
+    const cocoaInteract = interactables.find((i) => i.id === 'decor:cocoa_cart');
+    expect(cocoaInteract?.enabled).toBe(true);
+    cocoaInteract!.onInteract();
+    decor.dispose();
+  });
+
+  it('spawns Snow-Balloons, Shooting-Star Gift Drops, and Lost Ornaments in ValleyEventsSystem', () => {
+    const storage = new MemoryStorage();
+    const sm = new SaveManager(storage);
+    const bus = new EventBus();
+    const qm = new QuestManager(sm, bus);
+    const particles = new ParticleSystem();
+    const snowballs = new SnowballSystem(bus, particles);
+    const terrain = new HeightmapTerrain(120, () => 0, () => 'snow');
+
+    const events = new ValleyEventsSystem(bus, qm, particles, snowballs);
+    qm.thawTrailSign();
+    (qm.getState() as ReturnType<typeof createFreshSave>).activeWish = {
+      id: 'orn_zwergenwald',
+      progress: 0,
+      pickedUp: false,
+    };
+
+    events.onZoneLoaded('zwergenwald', terrain);
+    expect(events.getAliveBalloonCount()).toBe(4);
+    expect(events.getActiveOrnamentCount()).toBe(3);
+
+    // Spawn a Shooting-Star Gift, let it land, and open it for +20 ❄️
+    const beforeGift = qm.getState().goldenSnowflakes;
+    expect(events.spawnShootingStarGift(new THREE.Vector3(0, 0, 0))).toBe(true);
+    for (let i = 0; i < 120; i++) {
+      events.update(1 / 60, i / 60, new THREE.Vector3(0, 0, 0), false);
+    }
+    expect(events.hasLandedGift()).toBe(true);
+    const giftInteract = events.getInteractables().find((it) => it.id === 'valley_gift_drop');
+    expect(giftInteract).toBeDefined();
+    giftInteract!.onInteract();
+    expect(events.hasLandedGift()).toBe(false);
+    expect(qm.getState().goldenSnowflakes).toBe(beforeGift + 20);
+
+    // Collect all 3 Lost Ornaments via interactables -> completes the ornaments wish!
+    const ornamentInteractables = events
+      .getInteractables()
+      .filter((it) => it.id.startsWith('wish_ornament_'));
+    expect(ornamentInteractables.length).toBe(3);
+    for (const oi of ornamentInteractables) {
+      oi.onInteract();
+    }
+    expect(qm.getState().wishesCompleted).toBe(1);
+
+    events.clear();
+  });
+});
+
 
 
 

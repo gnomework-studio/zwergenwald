@@ -19,6 +19,7 @@ export const SCARF_HEX_MAP: Record<ScarfStyle, number> = {
   frost_ice: 0x8de2ff,
   holly_red: 0xd9383a,
   toymaker_stripe: 0xe84a5f,
+  aurora_rainbow: 0x6ff5d2,
 };
 
 export interface TrailStampDef {
@@ -170,6 +171,13 @@ export const HAT_CATALOG: readonly CosmeticItem<HatStyle>[] = [
       s.stamps.includes('stamp_gimpelhaus') ||
       s.stamps.includes('stamp_fuessener_joechle'),
   },
+  {
+    id: 'frost_tiara',
+    name: 'Frost-Queen Tiara Hat',
+    description: 'Sparkling glacier-crystal winter crown glittering with starlight.',
+    unlockHint: 'Unlock in the 🎁 Gift Shop (65 ❄️ Golden Snowflakes)',
+    isUnlocked: (s) => s.shopUnlockedCosmetics.includes('frost_tiara'),
+  },
 ];
 
 export const SCARF_CATALOG: readonly CosmeticItem<ScarfStyle>[] = [
@@ -204,6 +212,13 @@ export const SCARF_CATALOG: readonly CosmeticItem<ScarfStyle>[] = [
       s.litBeacons.includes('schattwald') ||
       s.scaredBaddies.includes('sw_toy_gremlin') ||
       s.stamps.includes('stamp_schattwald'),
+  },
+  {
+    id: 'aurora_rainbow',
+    name: 'Aurora Rainbow Scarf',
+    description: 'Color-shifting northern-lights knitted scarf that shimmers as Seppi walks.',
+    unlockHint: 'Unlock in the 🎁 Gift Shop (65 ❄️ Golden Snowflakes)',
+    isUnlocked: (s) => s.shopUnlockedCosmetics.includes('aurora_rainbow'),
   },
 ];
 
@@ -268,6 +283,15 @@ export const COMPANION_ACCESSORY_CATALOG: readonly CosmeticItem<CompanionAccesso
       s.litBeacons.includes('schattwald') ||
       s.litBeacons.includes('fuessener_joechle') ||
       s.litBeacons.includes('gimpelhaus'),
+  },
+  {
+    id: 'mini_santa_cap',
+    name: 'Mini Santa Cap',
+    description: 'Fuzzy festive crimson Santa cap with a fluffy white pom-pom!',
+    unlockHint: 'Unlock in the 🎁 Gift Shop (55 ❄️ Golden Snowflakes)',
+    isUnlocked: (s) =>
+      s.companions.unlockedAccessories.includes('mini_santa_cap') ||
+      s.shopUnlockedCosmetics.includes('mini_santa_cap'),
   },
 ];
 

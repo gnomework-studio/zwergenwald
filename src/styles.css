@@ -1198,6 +1198,12 @@ body,
     border-width: 1.5px;
   }
 
+  .hud-stats-pill {
+    padding: 3px 7px;
+    font-size: 0.66em;
+    letter-spacing: -0.02em;
+  }
+
   .hud-zone-badge {
     font-size: 0.92em;
   }
@@ -2221,6 +2227,112 @@ body,
   100% {
     transform: scale(1);
     border-color: #ffd480;
+  }
+}
+
+/* --- v5: Living Christmas Valley Goal Pill, Wishes, Medals & Gift Shop --- */
+.goal-pill {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(16, 48, 42, 0.86);
+  border: 1.5px solid rgba(242, 201, 76, 0.72);
+  color: #fff6dc;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.78em;
+  line-height: 1.25;
+  max-width: min(88vw, 350px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.14s ease, border-color 0.2s ease;
+}
+
+.goal-pill.visible {
+  display: inline-flex;
+}
+
+.goal-pill:hover,
+.goal-pill:active {
+  transform: scale(1.03);
+  border-color: #fff0a6;
+}
+
+.goal-pill.is-wish {
+  background: rgba(34, 58, 44, 0.9);
+  border-color: #ffe066;
+}
+
+.hud-hidden .goal-pill {
+  display: none !important;
+}
+
+.wish-card {
+  border-color: #ffe066 !important;
+  background: rgba(40, 74, 56, 0.9) !important;
+}
+
+.medal-stars {
+  color: #ffd95e;
+  letter-spacing: 1px;
+}
+
+.shop-balance-banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(24, 72, 66, 0.92), rgba(38, 92, 74, 0.92));
+  border: 2px solid var(--script-gold);
+  margin-bottom: 10px;
+}
+
+.shop-balance-count {
+  font-family: var(--font-display);
+  font-size: 1.15em;
+  font-weight: 800;
+  color: #fff3b0;
+}
+
+.shop-balance-sub {
+  font-size: 0.8em;
+  color: #d6efe7;
+  margin-top: 2px;
+}
+
+.trail-dest-btn.wish-target {
+  border-color: #ffe066 !important;
+  box-shadow: 0 0 14px rgba(255, 224, 102, 0.45);
+  background: rgba(42, 82, 60, 0.92);
+}
+
+@media (max-width: 720px) {
+  .goal-pill {
+    font-size: 0.72em;
+    padding: 4px 10px;
+    max-width: 84vw;
+  }
+
+  .scrapbook-tabs {
+    gap: 4px;
+  }
+
+  .tab-btn {
+    padding: 6px 4px;
+    font-size: 0.73em;
+  }
+}
+
+@media (max-height: 500px) {
+  .goal-pill {
+    font-size: 0.72em;
+    padding: 3px 10px;
   }
 }
 

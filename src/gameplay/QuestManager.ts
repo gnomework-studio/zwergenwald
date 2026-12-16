@@ -1,16 +1,26 @@
-import type { CompanionSaveState, HatStyle, SaveDataV1, ScarfStyle, ZoneId } from '../types';
+import type {
+  CompanionSaveState,
+  DecorationId,
+  HatStyle,
+  SaveDataV1,
+  ScarfStyle,
+  ZoneId,
+} from '../types';
 import { createFreshSave, SaveManager } from '../core/SaveManager';
 import { VALLEY_BEACON_ZONES } from '../data/zones';
 import { GNOMES } from '../data/gnomes';
 import { COMPANION_STAMPS, TRAIL_STAMPS } from '../data/wardrobe';
+import { CLEARING_DECORATIONS, SHOP_EXCLUSIVES } from '../data/decorations';
 import type { EventBus } from '../core/EventBus';
 import { CompanionManager } from './CompanionManager';
+import { WishManager } from './WishManager';
 
 export class QuestManager {
   private state: SaveDataV1;
   private readonly saveManager: SaveManager;
   private readonly bus: EventBus;
   public readonly companions: CompanionManager;
+  public readonly wishes: WishManager;
   private dirty = false;
 
   constructor(saveManager: SaveManager, bus: EventBus, initial?: SaveDataV1) {
@@ -27,6 +37,30 @@ export class QuestManager {
           this.dirty = true;
         },
         collectStamp: (stampId, label) => this.collectStamp(stampId, label),
+        onCompanionMiniGameComplete: (gameId) => {
+          this.recordMiniGameMedal(gameId, 3);
+          this.earnSnowflakes(15, 'Waldfreund Playtime', true);
+          this.wishes.onTrigger('pet_minigame');
+        },
+        onCompanionCareAction: () => {
+          this.wishes.onTrigger('pet_care');
+        },
+      },
+      bus,
+    );
+    this.wishes = new WishManager(
+      {
+        getState: () => this.state,
+        earnSnowflakes: (amt, reason, silent) => this.earnSnowflakes(amt, reason, silent),
+        persistDiscrete: (reason) => this.persist(reason),
+        addCompanionJoy: (growthBonus) => {
+          const active = this.companions.getActive();
+          if (active && active.stage !== 'egg') {
+            active.meters.fun = Math.min(100, active.meters.fun + 16);
+            this.companions.addGrowthPoints(growthBonus);
+            this.bus.emit('companionCareVisual', { kind: 'hearts' });
+          }
+        },
       },
       bus,
     );
@@ -106,10 +140,13 @@ export class QuestManager {
   }
 
   markBaddieScared(baddieId: string, _name: string): boolean {
-    if (this.state.scaredBaddies.includes(baddieId)) return false;
-    this.state.scaredBaddies.push(baddieId);
+    const firstTime = !this.state.scaredBaddies.includes(baddieId);
+    if (firstTime) {
+      this.state.scaredBaddies.push(baddieId);
+    }
+    this.earnSnowflakes(20, 'Scared away baddie', true);
     this.persist('baddie_scared');
-    return true;
+    return firstTime;
   }
 
   collectStamp(stampId: string, label: string): boolean {
@@ -221,6 +258,7 @@ export class QuestManager {
       duration: 3600,
     });
     this.lightBeacon('zwergenwald');
+    this.wishes.ensureActiveWish();
     return true;
   }
 
@@ -248,10 +286,139 @@ export class QuestManager {
     return true;
   }
 
-  completeMiniGame(id: string): boolean {
-    if (this.state.completedMiniGames.includes(id)) return false;
-    this.state.completedMiniGames.push(id);
+  completeMiniGame(id: string, stars: 1 | 2 | 3 = 3): boolean {
+    const firstTime = !this.state.completedMiniGames.includes(id);
+    if (firstTime) {
+      this.state.completedMiniGames.push(id);
+    }
+    this.recordMiniGameMedal(id, stars);
+    this.earnSnowflakes(firstTime ? 20 : 15, 'Mini-Game Complete', true);
+    this.wishes.onTrigger('zone_minigame');
     this.persist('minigame_complete');
+    return firstTime;
+  }
+
+  recordMiniGameMedal(id: string, stars: 1 | 2 | 3): void {
+    const prev = this.state.miniGameMedals[id] ?? 0;
+    const clamped = Math.max(1, Math.min(3, Math.round(stars))) as 1 | 2 | 3;
+    if (clamped > prev) {
+      this.state.miniGameMedals[id] = clamped;
+    }
+  }
+
+  earnSnowflakes(amount: number, reason: string, silentToast = false): number {
+    const add = Math.max(0, Math.round(amount));
+    if (add <= 0) return this.state.goldenSnowflakes;
+    this.state.goldenSnowflakes += add;
+    this.bus.emit('snowflakesEarned', {
+      amount: add,
+      total: this.state.goldenSnowflakes,
+      reason,
+    });
+    if (!silentToast) {
+      this.bus.emit('toast', {
+        message: `❄️ +${add} Golden Snowflakes — ${reason}!`,
+        duration: 2400,
+      });
+    }
+    this.dirty = true;
+    this.bus.emit('stateChanged', { reason: 'snowflakes_earned' });
+    return this.state.goldenSnowflakes;
+  }
+
+  spendSnowflakes(amount: number): boolean {
+    const cost = Math.max(0, Math.round(amount));
+    if (this.state.goldenSnowflakes < cost) return false;
+    this.state.goldenSnowflakes -= cost;
+    return true;
+  }
+
+  buyDecoration(id: DecorationId): boolean {
+    const def = CLEARING_DECORATIONS.find((d) => d.id === id);
+    if (!def) return false;
+    if (this.state.ownedDecorations.includes(id)) return false;
+    if (!this.spendSnowflakes(def.cost)) return false;
+
+    this.state.ownedDecorations.push(id);
+    if (!this.state.enabledDecorations.includes(id)) {
+      this.state.enabledDecorations.push(id);
+    }
+    this.bus.emit('sfx', { name: 'beaconFanfare' });
+    this.bus.emit('toast', {
+      message: `${def.icon} Placed ${def.name} in the Zwergenwald Clearing!`,
+      duration: 3600,
+    });
+    this.persist('decoration_bought');
+    return true;
+  }
+
+  toggleDecoration(id: DecorationId): boolean {
+    if (!this.state.ownedDecorations.includes(id)) return false;
+    const idx = this.state.enabledDecorations.indexOf(id);
+    if (idx >= 0) {
+      this.state.enabledDecorations.splice(idx, 1);
+    } else {
+      this.state.enabledDecorations.push(id);
+    }
+    this.bus.emit('sfx', { name: 'collect' });
+    this.persist('decoration_toggled');
+    return true;
+  }
+
+  buyShopExclusive(shopId: string): boolean {
+    const def = SHOP_EXCLUSIVES.find((s) => s.id === shopId);
+    if (!def) return false;
+
+    if (def.kind === 'treat') {
+      const active = this.companions.getActive();
+      if (!active || active.stage === 'egg') {
+        this.bus.emit('toast', {
+          message: 'Hatch a Waldfreund first to share a Golden Star-Berry Treat!',
+          duration: 3000,
+        });
+        return false;
+      }
+      if (!this.spendSnowflakes(def.cost)) return false;
+      active.meters.hunger = 100;
+      active.meters.energy = 100;
+      active.meters.fun = 100;
+      active.meters.cozy = 100;
+      this.bus.emit('sfx', { name: 'companionEvolve' });
+      this.bus.emit('companionCareVisual', { kind: 'sparkle' });
+      this.bus.emit('toast', {
+        message: `⭐ ${active.name} loved the Golden Star-Berry Treat! (+30 growth & all meters 100%!)`,
+        duration: 3600,
+      });
+      this.companions.addGrowthPoints(30, 'fluffy');
+      this.persist('shop_treat_bought');
+      return true;
+    }
+
+    const cosmeticId = def.itemId;
+    if (this.state.shopUnlockedCosmetics.includes(cosmeticId)) return false;
+    if (!this.spendSnowflakes(def.cost)) return false;
+
+    this.state.shopUnlockedCosmetics.push(cosmeticId);
+    if (def.kind === 'hat') {
+      this.state.equippedHat = cosmeticId as HatStyle;
+    } else if (def.kind === 'scarf') {
+      this.state.equippedScarf = cosmeticId as ScarfStyle;
+    } else if (def.kind === 'companion_accessory') {
+      if (!this.state.companions.unlockedAccessories.includes(cosmeticId as 'mini_santa_cap')) {
+        this.state.companions.unlockedAccessories.push(cosmeticId as 'mini_santa_cap');
+      }
+      const active = this.companions.getActive();
+      if (active && active.stage !== 'egg') {
+        active.accessory = cosmeticId as 'mini_santa_cap';
+      }
+    }
+
+    this.bus.emit('sfx', { name: 'beaconFanfare' });
+    this.bus.emit('toast', {
+      message: `${def.icon} Unlocked & equipped ${def.name}!`,
+      duration: 3600,
+    });
+    this.persist('shop_cosmetic_bought');
     return true;
   }
 

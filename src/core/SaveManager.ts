@@ -1,4 +1,5 @@
 import type {
+  ActiveWishRecord,
   CompanionAccessoryId,
   CompanionCareStyle,
   CompanionElement,
@@ -6,6 +7,7 @@ import type {
   CompanionSaveState,
   CompanionSpecies,
   CompanionStage,
+  DecorationId,
   HatStyle,
   SaveDataV1,
   ScarfStyle,
@@ -32,8 +34,15 @@ const VALID_HATS: HatStyle[] = [
   'edelweiss_baker',
   'golden_star',
   'stargazer',
+  'frost_tiara',
 ];
-const VALID_SCARVES: ScarfStyle[] = ['gold', 'frost_ice', 'holly_red', 'toymaker_stripe'];
+const VALID_SCARVES: ScarfStyle[] = [
+  'gold',
+  'frost_ice',
+  'holly_red',
+  'toymaker_stripe',
+  'aurora_rainbow',
+];
 const VALID_SPECIES: CompanionSpecies[] = ['tatzelwurm', 'wolpertinger'];
 const VALID_STAGES: CompanionStage[] = ['egg', 'baby', 'young', 'grown'];
 const VALID_ELEMENTS: CompanionElement[] = ['forest', 'frost', 'water', 'sky', 'cozy', 'aurora'];
@@ -45,6 +54,17 @@ const VALID_ACCESSORIES: CompanionAccessoryId[] = [
   'matching_scarf',
   'edelweiss_crown',
   'starlight_collar',
+  'mini_santa_cap',
+];
+const VALID_DECORATIONS: DecorationId[] = [
+  'candy_arch',
+  'cocoa_cart',
+  'snowman_band',
+  'fairy_canopy',
+  'nutcrackers',
+  'ice_carousel',
+  'pet_playground',
+  'aurora_fountain',
 ];
 
 export function createEmptyCompanionState(): CompanionSaveState {
@@ -60,7 +80,7 @@ export function createEmptyCompanionState(): CompanionSaveState {
 
 export function createFreshSave(): SaveDataV1 {
   return {
-    version: 4,
+    version: 5,
     currentZone: 'zwergenwald',
     litBeacons: [],
     foundGnomes: [],
@@ -86,6 +106,14 @@ export function createFreshSave(): SaveDataV1 {
     playtimeSeconds: 0,
     updatedAt: Date.now(),
     companions: createEmptyCompanionState(),
+    goldenSnowflakes: 0,
+    wishesCompleted: 0,
+    activeWish: null,
+    recentWishIds: [],
+    ownedDecorations: [],
+    enabledDecorations: [],
+    shopUnlockedCosmetics: [],
+    miniGameMedals: {},
   };
 }
 
@@ -243,8 +271,8 @@ function sanitizeCompanionState(raw: unknown): CompanionSaveState {
 }
 
 /**
- * Gracefully migrates any v1, v2, v3, or partial/corrupt save snapshot into the v4 schema
- * without losing any beacons, gnomes, collectibles, wardrobe, or companion progress.
+ * Gracefully migrates any v1, v2, v3, v4, or partial/corrupt save snapshot into the v5 schema
+ * without losing any beacons, gnomes, collectibles, wardrobe, companion, or Living Valley progress.
  */
 export function migrateSave(raw: unknown): SaveDataV1 {
   const base = createFreshSave();
@@ -263,6 +291,9 @@ export function migrateSave(raw: unknown): SaveDataV1 {
   const zoneArray = (v: unknown): ZoneId[] =>
     strArray(v).filter((z): z is ZoneId => VALID_ZONES.includes(z as ZoneId));
 
+  const decorArray = (v: unknown): DecorationId[] =>
+    strArray(v).filter((d): d is DecorationId => VALID_DECORATIONS.includes(d as DecorationId));
+
   const itemsObj =
     obj.unlockedItems && typeof obj.unlockedItems === 'object'
       ? (obj.unlockedItems as Record<string, unknown>)
@@ -277,8 +308,39 @@ export function migrateSave(raw: unknown): SaveDataV1 {
       ? (obj.equippedScarf as ScarfStyle)
       : 'gold';
 
+  let activeWish: ActiveWishRecord | null = null;
+  if (obj.activeWish && typeof obj.activeWish === 'object') {
+    const aw = obj.activeWish as Record<string, unknown>;
+    if (typeof aw.id === 'string' && aw.id.trim().length > 0) {
+      activeWish = {
+        id: aw.id,
+        progress: Math.floor(nonNegNum(aw.progress, 0)),
+        pickedUp: Boolean(aw.pickedUp),
+      };
+    }
+  }
+
+  const ownedDecorations = decorArray(obj.ownedDecorations);
+  const enabledDecorations = decorArray(obj.enabledDecorations).filter((d) =>
+    ownedDecorations.includes(d),
+  );
+
+  const miniGameMedals: Record<string, 1 | 2 | 3> = {};
+  if (obj.miniGameMedals && typeof obj.miniGameMedals === 'object') {
+    for (const [k, v] of Object.entries(obj.miniGameMedals as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 1) {
+        miniGameMedals[k] = Math.max(1, Math.min(3, Math.floor(v))) as 1 | 2 | 3;
+      }
+    }
+  }
+
+  const VALID_SHOP_COSMETICS = ['frost_tiara', 'aurora_rainbow', 'mini_santa_cap'];
+  const shopUnlockedCosmetics = strArray(obj.shopUnlockedCosmetics).filter((c) =>
+    VALID_SHOP_COSMETICS.includes(c),
+  );
+
   return {
-    version: 4,
+    version: 5,
     currentZone: zone,
     litBeacons: zoneArray(obj.litBeacons),
     foundGnomes: strArray(obj.foundGnomes),
@@ -307,6 +369,14 @@ export function migrateSave(raw: unknown): SaveDataV1 {
         : 0,
     updatedAt: typeof obj.updatedAt === 'number' ? obj.updatedAt : Date.now(),
     companions: sanitizeCompanionState(obj.companions),
+    goldenSnowflakes: Math.floor(nonNegNum(obj.goldenSnowflakes, 0)),
+    wishesCompleted: Math.floor(nonNegNum(obj.wishesCompleted, 0)),
+    activeWish,
+    recentWishIds: strArray(obj.recentWishIds).slice(-8),
+    ownedDecorations,
+    enabledDecorations,
+    shopUnlockedCosmetics,
+    miniGameMedals,
   };
 }
 

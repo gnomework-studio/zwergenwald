@@ -171,6 +171,8 @@ export interface CompanionHost {
   persistDiscrete(reason: string): void;
   markDirtyForPeriodicSave(): void;
   collectStamp?: (stampId: string, label: string) => boolean;
+  onCompanionMiniGameComplete?: (gameId: 'fetch' | 'berry_hunt' | 'echo_song' | 'hide_and_seek') => void;
+  onCompanionCareAction?: () => void;
 }
 
 /**
@@ -464,6 +466,7 @@ export class CompanionManager {
 
     this.bus.emit('sfx', { name: 'companionMunch' });
     this.bus.emit('companionCareVisual', { kind: 'eat' });
+    this.host.onCompanionCareAction?.();
     if (!this.checkAndApplyEvolution(active)) {
       this.host.persistDiscrete('companion_feed');
     }
@@ -497,6 +500,7 @@ export class CompanionManager {
 
     this.bus.emit('sfx', { name: 'companionPurr' });
     this.bus.emit('companionCareVisual', { kind: 'hearts' });
+    this.host.onCompanionCareAction?.();
     if (!this.checkAndApplyEvolution(active)) {
       this.host.persistDiscrete('companion_pet');
     }
@@ -531,6 +535,7 @@ export class CompanionManager {
 
     this.bus.emit('sfx', { name: 'companionPurr' });
     this.bus.emit('companionCareVisual', { kind: 'warm' });
+    this.host.onCompanionCareAction?.();
     if (!this.checkAndApplyEvolution(active)) {
       this.host.persistDiscrete('companion_warm');
     }
@@ -553,6 +558,7 @@ export class CompanionManager {
 
     this.bus.emit('sfx', { name: 'companionPurr' });
     this.bus.emit('companionCareVisual', { kind: 'nap' });
+    this.host.onCompanionCareAction?.();
     if (!this.checkAndApplyEvolution(active)) {
       this.host.persistDiscrete('companion_nap');
     }
@@ -596,6 +602,7 @@ export class CompanionManager {
 
     this.bus.emit('companionCareVisual', { kind: 'hearts' });
     this.host.collectStamp?.(stampId, stampLabel);
+    this.host.onCompanionMiniGameComplete?.(gameId);
     if (!this.checkAndApplyEvolution(active)) {
       this.host.persistDiscrete(`companion_minigame_${gameId}`);
     }

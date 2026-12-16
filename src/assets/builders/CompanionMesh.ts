@@ -923,6 +923,19 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
       collarGroup.add(strap, starPivot, miniGemL, miniGemR);
       neckAccessoryMount.add(collarGroup);
       animatedAccessoryPart = starPivot;
+    } else if (accessory === 'mini_santa_cap') {
+      const santaGroup = new THREE.Group();
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.052, 6, 12), flatMat(0xfafcff, 0.85));
+      trim.rotation.x = Math.PI / 2;
+      trim.position.y = 0.02;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.34, 8), flatMat(0xd9383a, 0.68));
+      cone.position.set(0, 0.18, -0.03);
+      cone.rotation.x = -0.28;
+      cone.castShadow = true;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.068, 7, 7), flatMat(0xffffff, 0.85));
+      pom.position.set(0, 0.34, -0.13);
+      santaGroup.add(trim, cone, pom);
+      headAccessoryMount.add(santaGroup);
     }
   };
 
@@ -950,6 +963,14 @@ export function createCompanionRig(form: CompanionFormDef): CompanionRig {
       squashY += (1 - squashY) * Math.min(1, st.dt * 10);
       const invXZ = 1 / Math.sqrt(Math.max(0.55, squashY));
       bodyPivot.scale.set(invXZ, squashY, invXZ);
+
+      // Aurora Rainbow matching scarf shimmer
+      if (currentAccessory === 'matching_scarf' && currentPlayerScarf === 'aurora_rainbow' && matchingScarfMat && !st.reducedMotion) {
+        tmpColor.setHSL((st.time * 0.18) % 1, 0.78, 0.62);
+        matchingScarfMat.color.copy(tmpColor);
+        matchingScarfMat.emissive.copy(tmpColor);
+        matchingScarfMat.emissiveIntensity = 0.45;
+      }
 
       // Aurora color-shifting shimmer + Grown Aurora orbiting starlight motes
       if (form.feature === 'aurora' && !st.reducedMotion) {

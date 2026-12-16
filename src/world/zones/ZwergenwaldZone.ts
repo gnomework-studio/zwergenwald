@@ -26,6 +26,7 @@ import {
 } from '../../assets/builders/AlpineProps';
 import { ZoneBaddie } from '../../gameplay/ZoneBaddie';
 import { CottageCompanions } from '../../gameplay/CottageCompanions';
+import { ClearingDecorations, createDecorShopBoard } from '../../assets/builders/ClearingDecorations';
 import { GNOMES } from '../../data/gnomes';
 import {
   animateZoneGnomes,
@@ -470,6 +471,33 @@ export function buildZwergenwaldZone(ctx: ZoneBuildContext): ZoneInstance {
   const cottageCompanions = new CottageCompanions(terrain, ctx.quests, interactables);
   root.add(cottageCompanions.group);
 
+  // Customizable animated Christmas Clearing Decorations + festive Gift Shop Noticeboard!
+  const clearingDecorations = new ClearingDecorations(
+    terrain,
+    ctx.quests,
+    ctx.bus,
+    ctx.particles,
+    interactables,
+  );
+  root.add(clearingDecorations.group);
+
+  const decorBoardPos = new THREE.Vector3(4.2, terrain.getHeight(4.2, 8.8), 8.8);
+  const decorBoard = createDecorShopBoard();
+  decorBoard.position.copy(decorBoardPos);
+  decorBoard.rotation.y = -0.3;
+  root.add(decorBoard);
+  interactables.push({
+    id: 'zwergenwald:decor_board',
+    label: '🎁 Clearing Decor & Gift Shop',
+    position: decorBoardPos.clone().add(new THREE.Vector3(0, 1.4, 0)),
+    radius: 3.1,
+    enabled: true,
+    priority: 12,
+    onInteract: () => {
+      ctx.bus.emit('openScrapbook', { tab: 'shop' });
+    },
+  });
+
   const startSnowballToss = () => {
     snowballActive = true;
     bellTargets.forEach((b) => {
@@ -496,6 +524,7 @@ export function buildZwergenwaldZone(ctx: ZoneBuildContext): ZoneInstance {
     greatTree.setLitLevel(s.litBeacons.length, s.finaleCompleted);
     stampPost.refresh();
     cottageCompanions.refresh();
+    clearingDecorations.refresh(s.enabledDecorations);
 
     for (const c of collectibles) {
       const owned = s.collectedWarmthIds.includes(c.id);
@@ -537,6 +566,7 @@ export function buildZwergenwaldZone(ctx: ZoneBuildContext): ZoneInstance {
     update(dt, time, player) {
       animateZoneGnomes(gnomes, dt, time, player.position);
       cottageCompanions.update(dt, time, player.position);
+      clearingDecorations.update(dt, time);
       smoke.update(dt, time);
       wildlife.update(dt, time, player.position, terrain);
       sparkles.update(time);
@@ -558,6 +588,7 @@ export function buildZwergenwaldZone(ctx: ZoneBuildContext): ZoneInstance {
     },
     dispose() {
       cottageCompanions.dispose();
+      clearingDecorations.dispose();
       disposeObjectTree(root);
     },
   };
