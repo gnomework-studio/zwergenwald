@@ -45,6 +45,7 @@ export class CottageCompanions {
     this.terrain = terrain;
     this.quests = quests;
     this.interactables = interactables;
+    this.group.userData.noOcclusionFade = true;
     this.refresh();
   }
 

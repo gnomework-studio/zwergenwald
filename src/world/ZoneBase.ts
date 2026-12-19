@@ -74,6 +74,7 @@ export function spawnZoneGnomes(
     const y = terrain.getHeight(def.position[0], def.position[1]);
     rig.root.position.set(def.position[0], y, def.position[1]);
     rig.root.rotation.y = def.facingYaw ?? 0;
+    rig.root.userData.noOcclusionFade = true;
 
     // Floating storybook emote bubble (! for new gnome, 🎵 for Toni)
     const symbol = def.id === 'toni' ? '♪' : def.isKrampus ? '♥' : '!';

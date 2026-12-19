@@ -46,6 +46,10 @@ import { FinaleDirector } from '../src/core/FinaleDirector';
 import { CameraRig } from '../src/rendering/CameraRig';
 import { GuidingFirefly } from '../src/rendering/GuidingFirefly';
 import {
+  computeOcclusionVisibility,
+  OcclusionFadeSystem,
+} from '../src/rendering/OcclusionFadeSystem';
+import {
   BADDIE_REGISTRY,
   COMPANION_ACCESSORY_CATALOG,
   HAT_CATALOG,
@@ -53,7 +57,7 @@ import {
   TRAIL_STAMPS,
 } from '../src/data/wardrobe';
 import { ZONE_ORDER } from '../src/data/zones';
-import { AssetRegistry } from '../src/assets/builders/WorldMeshes';
+import { AssetRegistry, createAlpineMountainRing, createInstancedSpruceForest } from '../src/assets/builders/WorldMeshes';
 import { createGnomeRig } from '../src/assets/builders/GnomeMesh';
 import { buildFuessenerJoechleZone } from '../src/world/zones/FuessenerJoechleZone';
 import { buildGimpelhausZone } from '../src/world/zones/GimpelhausZone';
@@ -1648,6 +1652,49 @@ describe('v5 Living Christmas Valley: Wishes, Snowflakes, Decor Shop & Valley Ev
     expect(qm.getState().wishesCompleted).toBe(1);
 
     events.clear();
+  });
+
+  it('fades trees and obstacles between camera and Seppi while skipping terrain, skyline, and characters', () => {
+    const camPos = new THREE.Vector3(0, 4.5, 13);
+    const playerChest = new THREE.Vector3(0, 1.15, 0);
+
+    // Tree directly between camera and Seppi -> smoothly transparent!
+    expect(computeOcclusionVisibility(new THREE.Vector3(0, 2.7, 6.5), camPos, playerChest)).toBeLessThan(0.2);
+    // Branch right in front of the camera lens -> nearly completely cleared!
+    expect(computeOcclusionVisibility(new THREE.Vector3(0, 4.0, 11.2), camPos, playerChest)).toBeLessThan(0.08);
+    // Tree behind Seppi -> 100% solid
+    expect(computeOcclusionVisibility(new THREE.Vector3(0, 2.5, -5), camPos, playerChest)).toBe(1.0);
+    // Tree off to the side -> 100% solid
+    expect(computeOcclusionVisibility(new THREE.Vector3(5.5, 2.5, 6), camPos, playerChest)).toBe(1.0);
+    // Ground / bridge deck under Seppi's feet -> 100% solid
+    expect(computeOcclusionVisibility(new THREE.Vector3(0, 0.2, 5), camPos, playerChest)).toBe(1.0);
+
+    // Scene graph attachment patches instanced spruce trees & props, skips terrain & skyline
+    const root = new THREE.Group();
+    const terrain = new HeightmapTerrain(60, () => 0, () => 'snow');
+    const terrainMesh = terrain.createMesh(12);
+    const mountains = createAlpineMountainRing(100);
+    const forest = createInstancedSpruceForest([
+      { x: 0, y: 0, z: 6, scale: 1.0, rot: 0 },
+    ]);
+    const prop = new THREE.Mesh(
+      new THREE.BoxGeometry(2, 4, 2),
+      new THREE.MeshStandardMaterial({ color: 0x8a5230 }),
+    );
+    root.add(terrainMesh, mountains, forest, prop);
+
+    const occ = new OcclusionFadeSystem();
+    const patched = occ.attachToZone(root);
+    // 3 forest materials (trunk, foliage, snow cap) + 1 prop material = 4
+    expect(patched).toBe(4);
+    expect((terrainMesh.material as THREE.Material).userData?.__occFadeApplied).toBeUndefined();
+    expect((prop.material as THREE.Material).userData?.__occFadeApplied).toBe(true);
+
+    occ.update(camPos, new THREE.Vector3(0, 0, 0));
+    expect(occ.uniforms.uOccCamPos.value.z).toBe(13);
+    expect(occ.uniforms.uOccPlayerPos.value.y).toBeCloseTo(1.15, 4);
+    occ.setEnabled(false);
+    expect(occ.uniforms.uOccEnabled.value).toBe(0);
   });
 });
 

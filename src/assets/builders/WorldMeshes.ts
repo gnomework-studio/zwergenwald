@@ -140,6 +140,7 @@ export function createInstancedSpruceForest(
  */
 export function createAlpineMountainRing(radius = 128): THREE.Group {
   const group = new THREE.Group();
+  group.userData.noOcclusionFade = true;
   const peaks = 20;
   const rockMat = matFlat(0x4c6078, 0.92);
   const ridgeMat = matFlat(0x3e5168, 0.94);

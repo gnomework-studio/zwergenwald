@@ -13,6 +13,7 @@ import { AtmosphereController } from '../rendering/AtmosphereController';
 import { CameraRig } from '../rendering/CameraRig';
 import { ParticleSystem, SnowTrailSystem } from '../rendering/SnowTrailSystem';
 import { GuidingFirefly } from '../rendering/GuidingFirefly';
+import { OcclusionFadeSystem } from '../rendering/OcclusionFadeSystem';
 import { AssetRegistry } from '../assets/builders/WorldMeshes';
 import { createGnomeRig, type GnomeRig } from '../assets/builders/GnomeMesh';
 import { PlayerController } from '../gameplay/PlayerController';
@@ -64,6 +65,7 @@ export class GameEngine {
   private readonly snowTrails = new SnowTrailSystem(140);
   private readonly particles = new ParticleSystem();
   private readonly firefly = new GuidingFirefly();
+  private readonly occlusionFade = new OcclusionFadeSystem();
   private readonly finale = new FinaleDirector();
   private readonly snowballs: SnowballSystem;
   private readonly valleyEvents: ValleyEventsSystem;
@@ -886,6 +888,7 @@ export class GameEngine {
         snowballs: this.snowballs,
       };
       this.activeZone = buildInteriorScene(id, returnZone, ctx);
+      this.occlusionFade.attachToZone(this.activeZone.root);
       this.scene.add(this.activeZone.root);
       this.player.resetTo(0, 2.8, this.activeZone.terrain, Math.PI);
       this.playerRig.root.position.copy(this.player.position);
@@ -1005,6 +1008,7 @@ export class GameEngine {
         break;
     }
 
+    this.occlusionFade.attachToZone(this.activeZone.root);
     this.scene.add(this.activeZone.root);
     const spawn = customSpawn ?? meta.spawn;
     this.player.resetTo(spawn[0], spawn[1], this.activeZone.terrain, Math.PI);
@@ -1405,6 +1409,9 @@ export class GameEngine {
           Boolean(this.companionGames.activeGame),
       );
     }
+
+    this.occlusionFade.setEnabled(!this.photoModeActive && !this.finale.active);
+    this.occlusionFade.update(this.cameraRig.camera.position, this.player.position);
 
     if (this.bloomEnabled) {
       this.composer.render();

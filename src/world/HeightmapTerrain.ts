@@ -117,6 +117,7 @@ export class HeightmapTerrain {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.name = 'terrain';
+    mesh.userData.noOcclusionFade = true;
     return mesh;
   }
 }

@@ -74,6 +74,7 @@ export class ZoneBaddie {
     this.position.copy(this.home);
     this.rig = createBaddieRig(config.kind);
     this.rig.root.position.copy(this.position);
+    this.rig.root.userData.noOcclusionFade = true;
   }
 
   asSnowballTarget(bus: EventBus, particles: ParticleSystem): SnowballTarget {
