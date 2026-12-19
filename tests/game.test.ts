@@ -1126,6 +1126,14 @@ describe('Expansion v4 Phase B & C: Füssener Jöchle Ice Cave, Gimpelhaus Obser
       expect(zone.baddie?.config.id).toBe('fj_ice_sprite');
       expect(qm.getState().litBeacons.includes('fuessener_joechle')).toBe(false);
 
+      // Verify Eis-Wichtel is registered as an auto-aimable snowball target & flees after 3 hits
+      const baddieTarget = snowballs.findBestTarget(new THREE.Vector3(6, 0, 14), 0, 26);
+      expect(baddieTarget?.id).toBe('baddie:fj_ice_sprite');
+      baddieTarget!.onHit();
+      baddieTarget!.onHit();
+      baddieTarget!.onHit();
+      expect(zone.baddie?.mode).toBe('FLEEING');
+
       // Blow Alpenhorn near all 3 crystal arches inside the Ice Cave
       zone.onAlpenhornBlow?.(new THREE.Vector3(-7.5, 0, -13.0));
       zone.onAlpenhornBlow?.(new THREE.Vector3(0, 0, -22.5));

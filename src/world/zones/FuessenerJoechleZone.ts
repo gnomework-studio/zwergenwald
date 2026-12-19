@@ -515,7 +515,8 @@ export function buildFuessenerJoechleZone(ctx: ZoneBuildContext): ZoneInstance {
     },
     terrain,
   );
-  root.add(baddie.rig.root);
+  root.add(baddie.rig.root, baddie.effectsGroup);
+  ctx.snowballs.registerTarget(baddie.asSnowballTarget(ctx.bus, ctx.particles));
 
   const vistaZones: VistaZone[] = [
     {
