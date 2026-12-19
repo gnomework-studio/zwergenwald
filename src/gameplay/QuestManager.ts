@@ -250,6 +250,81 @@ export class QuestManager {
     return true;
   }
 
+  unlockRoteFlueh(): boolean {
+    if (this.state.roteFluehUnlocked) return false;
+    this.state.roteFluehUnlocked = true;
+    this.persist('unlock_rote_flueh');
+    return true;
+  }
+
+  collectPiton(id: string): boolean {
+    if (this.state.pitonsFoundIds.includes(id)) return false;
+    this.state.pitonsFoundIds.push(id);
+    const n = this.state.pitonsFoundIds.length;
+    this.bus.emit('sfx', { name: 'collect' });
+    this.bus.emit('toast', {
+      message:
+        n >= 3
+          ? '⛏️ Found all 3 Brass Pitons (3/3)! Return to Bergführer Alois for your Climbing Axe!'
+          : `⛏️ Found Brass Piton (${n}/3)! Bring all 3 to Bergführer Alois at Rote Flüh Basecamp.`,
+      duration: 3600,
+    });
+    this.persist('piton_collected');
+    return true;
+  }
+
+  unlockClimbingAxe(): boolean {
+    if (this.state.unlockedItems.climbingAxe) return false;
+    this.state.unlockedItems.climbingAxe = true;
+    this.state.roteFluehUnlocked = true;
+    this.markGnomeHelped('alois');
+    this.bus.emit('sfx', { name: 'beaconFanfare' });
+    this.bus.emit('toast', {
+      message: '⛏️ Received Alpine Climbing Axe! Hold Jump against icy cliffs to climb Rote Flüh!',
+      duration: 4200,
+    });
+    this.persist('unlock_climbing_axe');
+    return true;
+  }
+
+  recruitDwarfCompanion(): boolean {
+    const firstTime = !this.state.dwarfCompanionUnlocked;
+    this.state.dwarfCompanionUnlocked = true;
+    this.state.dwarfCompanionActive = true;
+    this.state.roteFluehUnlocked = true;
+    this.markGnomeHelped('gipfel_fritzi');
+    this.lightBeacon('rote_flueh');
+    if (firstTime) {
+      this.earnSnowflakes(50, 'Rote Flüh Summit!', true);
+      this.bus.emit('sfx', { name: 'beaconFanfare' });
+      this.bus.emit('toast', {
+        message: '❄️ Gipfel-Fritzi joined your adventure! He’ll throw snowballs at baddies for you (+50 ❄️)!',
+        duration: 4600,
+      });
+      this.persist('recruit_dwarf_companion');
+    }
+    return firstTime;
+  }
+
+  setDwarfCompanionActive(active: boolean): boolean {
+    if (!this.state.dwarfCompanionUnlocked) return false;
+    if (this.state.dwarfCompanionActive === active) return false;
+    this.state.dwarfCompanionActive = active;
+    this.bus.emit('sfx', { name: 'collect' });
+    this.bus.emit('toast', {
+      message: active
+        ? '❄️ Gipfel-Fritzi hopped up with a pocket full of snowballs!'
+        : '🏡 Gipfel-Fritzi is taking a cozy cocoa break!',
+      duration: 2800,
+    });
+    this.persist('toggle_dwarf_companion');
+    return true;
+  }
+
+  toggleDwarfCompanion(): boolean {
+    return this.setDwarfCompanionActive(!this.state.dwarfCompanionActive);
+  }
+
   thawTrailSign(): boolean {
     if (this.state.trailSignThawed) return false;
     this.state.trailSignThawed = true;

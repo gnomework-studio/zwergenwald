@@ -14,6 +14,8 @@ export interface PlayerStepFeedback {
   lanternToggled: boolean;
   speed: number;
   trailStamp: boolean;
+  iceSlipped?: boolean;
+  axeClinked?: boolean;
 }
 
 export class PlayerController {
@@ -24,6 +26,7 @@ export class PlayerController {
   public lanternLit = false;
   public lanternUnlocked = false;
   public sledUnlocked = false;
+  public climbingAxeUnlocked = false;
 
   public maxStamina = 3; // Starts at 3 pips; scales up to 11 with Enchanted Pinecones / Kinderpunsch
   public stamina = 3;
@@ -37,6 +40,8 @@ export class PlayerController {
 
   private stepAccum = 0;
   private trailAccum = 0;
+  private axeClinkAccum = 0;
+  private iceSlipCooldown = 0;
   private coyoteTimer = 0;
   private sledBoostCooldown = 0;
   private readonly tmpNormal = new THREE.Vector3();
@@ -50,6 +55,8 @@ export class PlayerController {
     this.grounded = true;
     this.stamina = this.maxStamina;
     this.coyoteTimer = 0;
+    this.axeClinkAccum = 0;
+    this.iceSlipCooldown = 0;
   }
 
   setMaxStamina(pips: number): void {
@@ -80,6 +87,7 @@ export class PlayerController {
     };
 
     if (this.sledBoostCooldown > 0) this.sledBoostCooldown -= dt;
+    if (this.iceSlipCooldown > 0) this.iceSlipCooldown -= dt;
 
     if (frozenInput) {
       this.velocity.x *= Math.pow(0.05, dt);
@@ -181,12 +189,22 @@ export class PlayerController {
         this.velocity.y -= 21 * dt;
       }
     } else if (this.mode === 'CLIMBING') {
-      // Climbing cliff / rock faces using Warmth Stamina
-      const climbSpeed = 4.3;
-      this.velocity.y = input.jumpHeld ? climbSpeed : wishMag > 0.1 ? climbSpeed * 0.8 : -0.5;
-      this.velocity.x = wishX * 2.4;
-      this.velocity.z = wishZ * 2.4;
-      this.stamina -= dt * 0.85 * staminaDrainMult;
+      // Climbing cliff / icy faces using Warmth Stamina (Climbing Axe boosts speed 1.6x & halves drain!)
+      const hasAxe = this.climbingAxeUnlocked;
+      const climbSpeed = hasAxe ? 6.6 : 4.3;
+      const drainRate = hasAxe ? 0.42 : 0.85;
+      this.velocity.y = input.jumpHeld ? climbSpeed : wishMag > 0.1 ? climbSpeed * 0.82 : -0.35;
+      this.velocity.x = wishX * (hasAxe ? 3.0 : 2.4);
+      this.velocity.z = wishZ * (hasAxe ? 3.0 : 2.4);
+      this.stamina -= dt * drainRate * staminaDrainMult;
+
+      if (hasAxe && this.velocity.y > 1.2) {
+        this.axeClinkAccum += dt;
+        if (this.axeClinkAccum >= 0.34) {
+          this.axeClinkAccum = 0;
+          fb.axeClinked = true;
+        }
+      }
 
       if (input.jumpPressed) {
         // Hop up & slightly away
@@ -251,23 +269,42 @@ export class PlayerController {
     this.position.copy(col.position);
     this.hitColliderId = col.hitColliderId;
 
-    // Enter climbing when pressing into a climbable cliff while jumping/moving
+    // Can climb regular rock walls anytime, or shimmering Icy Cliff Walls with the Climbing Axe!
+    const canClimbWall =
+      col.touchingClimbable || (col.touchingIceClimbable && this.climbingAxeUnlocked);
+
     if (
-      col.touchingClimbable &&
+      col.touchingIceClimbable &&
+      !this.climbingAxeUnlocked &&
+      (input.jumpHeld || wishMag > 0.3) &&
+      this.iceSlipCooldown <= 0
+    ) {
+      this.iceSlipCooldown = 2.6;
+      fb.iceSlipped = true;
+      this.velocity.x += col.wallNormal.x * 3.2;
+      this.velocity.z += col.wallNormal.z * 3.2;
+    }
+
+    // Enter climbing when pressing into a climbable wall while jumping/moving
+    if (
+      canClimbWall &&
       this.stamina > 0.25 &&
-      (input.jumpHeld || (wishMag > 0.3 && !this.grounded)) &&
+      (input.jumpHeld || (wishMag > 0.3 && (!this.grounded || this.climbingAxeUnlocked))) &&
       this.mode !== 'SLEDDING'
     ) {
+      if (this.mode !== 'CLIMBING') {
+        this.velocity.y = Math.max(this.velocity.y, this.climbingAxeUnlocked ? 3.2 : 2.2);
+      }
       this.mode = 'CLIMBING';
       this.grounded = false;
-    } else if (this.mode === 'CLIMBING' && !col.touchingClimbable) {
-      // Mantle up onto top of ledge!
-      this.velocity.y = Math.max(this.velocity.y, 4.5);
+    } else if (this.mode === 'CLIMBING' && !canClimbWall) {
+      // Mantle cleanly up onto top of ledge!
+      this.velocity.y = Math.max(this.velocity.y, 5.4);
       this.mode = 'AIRBORNE';
     }
 
-    // Ground snap
-    if (this.position.y <= col.supportY + 0.06 && this.velocity.y <= 0.1) {
+    // Ground snap (do not stomp CLIMBING when latching onto a cliff or ice wall from the ground!)
+    if (this.mode !== 'CLIMBING' && this.position.y <= col.supportY + 0.06 && this.velocity.y <= 0.1) {
       this.position.y = col.supportY;
       this.velocity.y = 0;
       this.grounded = true;

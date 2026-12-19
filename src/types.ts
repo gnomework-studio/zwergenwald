@@ -9,7 +9,8 @@ export type ZoneId =
   | 'graen_alm'
   | 'schattwald'
   | 'fuessener_joechle'
-  | 'gimpelhaus';
+  | 'gimpelhaus'
+  | 'rote_flueh';
 
 export type SurfaceType = 'snow' | 'ice' | 'path' | 'wood' | 'rock';
 
@@ -130,7 +131,7 @@ export interface GameSettings {
 }
 
 export interface SaveDataV1 {
-  version: 5;
+  version: 6;
   currentZone: ZoneId;
   litBeacons: ZoneId[];
   foundGnomes: string[];
@@ -139,6 +140,7 @@ export interface SaveDataV1 {
   completedMiniGames: string[];
   thawedIds: string[];
   lebkuchenFoundIds: string[];
+  pitonsFoundIds: string[];
   stamps: string[];
   scaredBaddies: string[];
   equippedHat: HatStyle;
@@ -150,8 +152,12 @@ export interface SaveDataV1 {
     lebkuchenGift: boolean;
     starFlame: boolean;
     alpenhorn: boolean;
+    climbingAxe: boolean;
   };
   trailSignThawed: boolean;
+  roteFluehUnlocked: boolean;
+  dwarfCompanionUnlocked: boolean;
+  dwarfCompanionActive: boolean;
   finaleCompleted: boolean;
   playtimeSeconds: number;
   updatedAt: number;
@@ -234,6 +240,7 @@ export interface ColliderCylinder {
   minY: number;
   maxY: number;
   climbable?: boolean;
+  iceClimbable?: boolean;
   id?: string;
 }
 
@@ -246,6 +253,7 @@ export interface ColliderBox {
   minZ: number;
   maxZ: number;
   climbable?: boolean;
+  iceClimbable?: boolean;
   standableTop?: boolean;
   id?: string;
 }

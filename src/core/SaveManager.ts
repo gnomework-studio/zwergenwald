@@ -27,6 +27,7 @@ const VALID_ZONES: ZoneId[] = [
   'schattwald',
   'fuessener_joechle',
   'gimpelhaus',
+  'rote_flueh',
 ];
 const VALID_HATS: HatStyle[] = [
   'classic',
@@ -80,7 +81,7 @@ export function createEmptyCompanionState(): CompanionSaveState {
 
 export function createFreshSave(): SaveDataV1 {
   return {
-    version: 5,
+    version: 6,
     currentZone: 'zwergenwald',
     litBeacons: [],
     foundGnomes: [],
@@ -89,6 +90,7 @@ export function createFreshSave(): SaveDataV1 {
     completedMiniGames: [],
     thawedIds: [],
     lebkuchenFoundIds: [],
+    pitonsFoundIds: [],
     stamps: [],
     scaredBaddies: [],
     equippedHat: 'classic',
@@ -100,8 +102,12 @@ export function createFreshSave(): SaveDataV1 {
       lebkuchenGift: false,
       starFlame: false,
       alpenhorn: false,
+      climbingAxe: false,
     },
     trailSignThawed: false,
+    roteFluehUnlocked: false,
+    dwarfCompanionUnlocked: false,
+    dwarfCompanionActive: false,
     finaleCompleted: false,
     playtimeSeconds: 0,
     updatedAt: Date.now(),
@@ -339,8 +345,13 @@ export function migrateSave(raw: unknown): SaveDataV1 {
     VALID_SHOP_COSMETICS.includes(c),
   );
 
+  const dwarfCompanionUnlocked = Boolean(obj.dwarfCompanionUnlocked);
+  const dwarfCompanionActive =
+    dwarfCompanionUnlocked &&
+    (typeof obj.dwarfCompanionActive === 'boolean' ? obj.dwarfCompanionActive : true);
+
   return {
-    version: 5,
+    version: 6,
     currentZone: zone,
     litBeacons: zoneArray(obj.litBeacons),
     foundGnomes: strArray(obj.foundGnomes),
@@ -349,6 +360,7 @@ export function migrateSave(raw: unknown): SaveDataV1 {
     completedMiniGames: strArray(obj.completedMiniGames),
     thawedIds: strArray(obj.thawedIds),
     lebkuchenFoundIds: strArray(obj.lebkuchenFoundIds),
+    pitonsFoundIds: strArray(obj.pitonsFoundIds),
     stamps: strArray(obj.stamps),
     scaredBaddies: strArray(obj.scaredBaddies),
     equippedHat: hat,
@@ -360,8 +372,15 @@ export function migrateSave(raw: unknown): SaveDataV1 {
       lebkuchenGift: Boolean(itemsObj.lebkuchenGift),
       starFlame: Boolean(itemsObj.starFlame),
       alpenhorn: Boolean(itemsObj.alpenhorn),
+      climbingAxe: Boolean(itemsObj.climbingAxe),
     },
     trailSignThawed: Boolean(obj.trailSignThawed),
+    roteFluehUnlocked:
+      Boolean(obj.roteFluehUnlocked) ||
+      zone === 'rote_flueh' ||
+      zoneArray(obj.litBeacons).includes('rote_flueh'),
+    dwarfCompanionUnlocked,
+    dwarfCompanionActive,
     finaleCompleted: Boolean(obj.finaleCompleted),
     playtimeSeconds:
       typeof obj.playtimeSeconds === 'number' && Number.isFinite(obj.playtimeSeconds)

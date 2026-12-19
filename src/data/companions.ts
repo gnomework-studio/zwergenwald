@@ -82,6 +82,7 @@ export const ZONE_TO_AFFINITY: Record<ZoneId, CompanionZoneAffinity> = {
   schattwald: 'cozy',
   fuessener_joechle: 'frost',
   gimpelhaus: 'sky',
+  rote_flueh: 'sky',
 };
 
 export const ELEMENT_AURA_COLORS: Record<CompanionElement, number> = {

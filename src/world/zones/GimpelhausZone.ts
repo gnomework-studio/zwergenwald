@@ -32,6 +32,7 @@ import {
   type ZoneBuildContext,
   type ZoneInstance,
 } from '../ZoneBase';
+import { createBrassPitonMesh, createMountainTrailArch } from './RoteFluehZone';
 import type { Interactable, SurfaceType, VistaZone } from '../../types';
 
 const flat = (
@@ -596,6 +597,47 @@ export function buildGimpelhausZone(ctx: ZoneBuildContext): ZoneInstance {
   };
   interactables.push(cocoaInteractable);
 
+  // Rote Flüh Trailhead Arch (behind the Observatory & north-east ridge!)
+  const rfArchPos = new THREE.Vector3(13.5, terrain.getHeight(13.5, -22.0), -22.0);
+  const rfTrailArch = createMountainTrailArch(0xe87b65);
+  rfTrailArch.position.copy(rfArchPos);
+  rfTrailArch.rotation.y = -0.32;
+  root.add(rfTrailArch);
+  interactables.push({
+    id: 'gh_rote_flueh_gate',
+    label: '🏔️ Hike Trail to Rote Flüh Peak',
+    position: rfArchPos.clone().add(new THREE.Vector3(0, 1.8, 0)),
+    radius: 3.8,
+    enabled: true,
+    priority: 12,
+    onInteract: () => {
+      ctx.quests.unlockRoteFlueh();
+      ctx.bus.emit('travelToZone', { zone: 'rote_flueh' });
+    },
+  });
+
+  // Brass Piton #3 sparkling beside the Rote Flüh Trailhead path!
+  const ghPitonPos = new THREE.Vector3(11.0, terrain.getHeight(11.0, -16.8), -16.8);
+  const ghPitonMesh = createBrassPitonMesh();
+  ghPitonMesh.position.copy(ghPitonPos);
+  root.add(ghPitonMesh);
+  const ghPitonInteractable: Interactable = {
+    id: 'piton:piton_gh_trailhead',
+    label: 'Pick up Trailhead Brass Piton ⛏️',
+    position: ghPitonPos.clone().add(new THREE.Vector3(0, 0.85, 0)),
+    radius: 2.8,
+    enabled: true,
+    priority: 14,
+    onInteract: () => {
+      if (ctx.quests.collectPiton('piton_gh_trailhead')) {
+        ghPitonMesh.visible = false;
+        ghPitonInteractable.enabled = false;
+        ctx.particles.emitSparkles(ghPitonPos.clone().add(new THREE.Vector3(0, 0.9, 0)), 0xffdc66, 22);
+      }
+    },
+  };
+  interactables.push(ghPitonInteractable);
+
   // Cozy crackling fireplace deck braziers & festive snowman
   const brazierPositions = [
     new THREE.Vector3(9.8, terrain.getHeight(9.8, 14.5), 14.5),
@@ -710,6 +752,9 @@ export function buildGimpelhausZone(ctx: ZoneBuildContext): ZoneInstance {
     const hasCocoa = s.collectedWarmthIds.includes('gh_star_cocoa');
     cocoaMesh.visible = !hasCocoa;
     cocoaInteractable.enabled = !hasCocoa;
+    const hasGhPiton = s.pitonsFoundIds.includes('piton_gh_trailhead');
+    ghPitonMesh.visible = !hasGhPiton;
+    ghPitonInteractable.enabled = !hasGhPiton;
     stampPost.refresh();
   };
   refreshState();
@@ -722,15 +767,25 @@ export function buildGimpelhausZone(ctx: ZoneBuildContext): ZoneInstance {
     interactables,
     vistaZones,
     firePositions: brazierPositions,
-    getCompassPoints: () =>
-      buildZoneCompassPoints(
+    getCompassPoints: () => {
+      const pts = buildZoneCompassPoints(
         'gimpelhaus',
         gnomes,
         beaconPos,
         'stamp_gimpelhaus',
         stampPos,
         ctx.quests,
-      ),
+      );
+      if (!ctx.quests.getState().pitonsFoundIds.includes('piton_gh_trailhead')) {
+        pts.push({
+          id: 'piton:piton_gh_trailhead',
+          kind: 'stamp',
+          label: 'Trailhead Brass Piton',
+          position: ghPitonPos,
+        });
+      }
+      return pts;
+    },
     onAlpenhornBlow(origin: THREE.Vector3) {
       for (let i = 0; i < constellations.length; i++) {
         if (!constellations[i].lit && constellations[i].pedestalPos.distanceTo(origin) < 14.0) {
@@ -749,6 +804,10 @@ export function buildGimpelhausZone(ctx: ZoneBuildContext): ZoneInstance {
       if (cocoaMesh.visible) {
         cocoaMesh.rotation.y = time * 1.6;
         cocoaMesh.position.y = cocoaPos.y + Math.sin(time * 2.4) * 0.14;
+      }
+      if (ghPitonMesh.visible) {
+        ghPitonMesh.rotation.y = time * 2.1;
+        ghPitonMesh.position.y = ghPitonPos.y + Math.sin(time * 2.8) * 0.12;
       }
       for (let i = 0; i < auroraRibbons.length; i++) {
         auroraRibbons[i].position.y = 25 + i * 2.4 + Math.sin(time * 0.7 + i * 1.4) * 1.2;

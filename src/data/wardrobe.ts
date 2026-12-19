@@ -84,6 +84,12 @@ export const TRAIL_STAMPS: readonly TrailStampDef[] = [
     name: 'Gimpelhaus Starlight Stamp',
     subtitle: 'Carved wooden post on the starlight observatory deck',
   },
+  {
+    id: 'stamp_rote_flueh',
+    zone: 'rote_flueh',
+    name: 'Rote Flüh Gipfelkreuz Stamp',
+    subtitle: 'Carved wooden post beside the golden summit cross atop Rote Flüh',
+  },
 ];
 
 export interface CompanionStampDef {

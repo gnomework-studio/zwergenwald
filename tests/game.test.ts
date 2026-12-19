@@ -61,6 +61,11 @@ import { AssetRegistry, createAlpineMountainRing, createInstancedSpruceForest } 
 import { createGnomeRig } from '../src/assets/builders/GnomeMesh';
 import { buildFuessenerJoechleZone } from '../src/world/zones/FuessenerJoechleZone';
 import { buildGimpelhausZone } from '../src/world/zones/GimpelhausZone';
+import { buildRoteFluehZone } from '../src/world/zones/RoteFluehZone';
+import {
+  DWARF_THROW_COOLDOWN,
+  DwarfCompanionController,
+} from '../src/gameplay/DwarfCompanionController';
 import { CottageCompanions } from '../src/gameplay/CottageCompanions';
 import { ClearingDecorations } from '../src/assets/builders/ClearingDecorations';
 import { ValleyEventsSystem } from '../src/gameplay/ValleyEventsSystem';
@@ -214,8 +219,8 @@ describe('BellChimesLogic & Dialogues', () => {
     expect(logic.active).toBe(false);
   });
 
-  it('defines all 22 gnomes across all 9 zones with contextual dialogues & SVG portraits', () => {
-    expect(GNOMES.length).toBe(22);
+  it('defines all 24 gnomes across all 10 zones with contextual dialogues & SVG portraits', () => {
+    expect(GNOMES.length).toBe(24);
     const state = createFreshSave();
     const wastlStart = buildGnomeDialogue('opa_wastl', state);
     expect(wastlStart.some((l) => l.onEnterAction === 'unlock_lantern')).toBe(true);
@@ -244,7 +249,7 @@ describe('v2.0 Migration, Scrapbook, Wardrobe & Neunerköpfle Gipfelbuch', () =>
       trailSignThawed: true,
     };
     const migrated = migrateSave(legacyV1);
-    expect(migrated.version).toBe(5);
+    expect(migrated.version).toBe(6);
     expect(migrated.currentZone).toBe('tannheim');
     expect(migrated.litBeacons).toEqual(['zwergenwald', 'haldensee']);
     expect(migrated.unlockedItems.sled).toBe(true);
@@ -411,7 +416,7 @@ describe('Waldfreund Phase 1: Save v3, Migration, Evolution, Care & CompanionMes
     };
 
     const migrated = migrateSave(realisticV2Fixture);
-    expect(migrated.version).toBe(5);
+    expect(migrated.version).toBe(6);
     expect(migrated.currentZone).toBe('neunerkoepfle');
     expect(migrated.litBeacons).toEqual(realisticV2Fixture.litBeacons);
     expect(migrated.foundGnomes).toEqual(realisticV2Fixture.foundGnomes);
@@ -428,6 +433,7 @@ describe('Waldfreund Phase 1: Save v3, Migration, Evolution, Care & CompanionMes
     expect(migrated.unlockedItems).toEqual({
       ...realisticV2Fixture.unlockedItems,
       alpenhorn: false,
+      climbingAxe: false,
     });
     expect(migrated.trailSignThawed).toBe(true);
     expect(migrated.finaleCompleted).toBe(true);
@@ -900,7 +906,7 @@ describe('Expansion v4 Phase A: Save v4, Wolpertinger, Cozy Perks, Brass Alpenho
     };
 
     const migrated = migrateSave(legacyV3);
-    expect(migrated.version).toBe(5);
+    expect(migrated.version).toBe(6);
     expect(migrated.unlockedItems.alpenhorn).toBe(false);
     expect(migrated.companions.owned.length).toBe(1);
     expect(migrated.companions.owned[0].species).toBe('tatzelwurm');
@@ -1056,13 +1062,14 @@ describe('Expansion v4 Phase A: Save v4, Wolpertinger, Cozy Perks, Brass Alpenho
 });
 
 describe('Expansion v4 Phase B & C: Füssener Jöchle Ice Cave, Gimpelhaus Observatory & Cosmetics', () => {
-  it('registers all 9 Tannheimer Tal zones, 9 Trail Stamps, 7 Folklore Baddies, and 22 Gnomes', () => {
-    expect(ZONE_ORDER.length).toBe(9);
+  it('registers all 10 Tannheimer Tal zones, 10 Trail Stamps, 7 Folklore Baddies, and 24 Gnomes', () => {
+    expect(ZONE_ORDER.length).toBe(10);
     expect(ZONE_ORDER).toContain('fuessener_joechle');
     expect(ZONE_ORDER).toContain('gimpelhaus');
-    expect(TRAIL_STAMPS.length).toBe(9);
+    expect(ZONE_ORDER).toContain('rote_flueh');
+    expect(TRAIL_STAMPS.length).toBe(10);
     expect(BADDIE_REGISTRY.length).toBe(7);
-    expect(GNOMES.length).toBe(22);
+    expect(GNOMES.length).toBe(24);
 
     const state = createFreshSave();
     expect(buildGnomeDialogue('vroni', state).length).toBeGreaterThan(0);
@@ -1441,7 +1448,7 @@ describe('v5 Living Christmas Valley: Wishes, Snowflakes, Decor Shop & Valley Ev
     };
 
     const migrated = migrateSave(legacyV4);
-    expect(migrated.version).toBe(5);
+    expect(migrated.version).toBe(6);
     expect(migrated.currentZone).toBe('gimpelhaus');
     expect(migrated.litBeacons).toEqual(['zwergenwald', 'haldensee', 'gimpelhaus']);
     expect(migrated.goldenSnowflakes).toBe(0);
@@ -1695,6 +1702,299 @@ describe('v5 Living Christmas Valley: Wishes, Snowflakes, Decor Shop & Valley Ev
     expect(occ.uniforms.uOccPlayerPos.value.y).toBeCloseTo(1.15, 4);
     occ.setEnabled(false);
     expect(occ.uniforms.uOccEnabled.value).toBe(0);
+  });
+});
+
+describe('v6 Rote Flüh Peak Climbing Challenge & Companion Dwarf Gipfel-Fritzi', () => {
+  const withMockCanvas = (fn: () => void) => {
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const noop = () => {};
+    const mockCtx = new Proxy(
+      {
+        createLinearGradient: () => ({ addColorStop: noop }),
+        createRadialGradient: () => ({ addColorStop: noop }),
+        measureText: () => ({ width: 50 }),
+      },
+      {
+        get(target, prop) {
+          if (prop in target) return (target as Record<PropertyKey, unknown>)[prop];
+          return noop;
+        },
+        set() {
+          return true;
+        },
+      },
+    );
+    (globalThis as { document?: unknown }).document = {
+      createElement: () => ({
+        width: 256,
+        height: 256,
+        getContext: () => mockCtx,
+      }),
+    };
+    try {
+      fn();
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+    }
+  };
+
+  it('migrates a v5 save cleanly to v6 with Climbing Axe, pitons, and Gipfel-Fritzi defaults', () => {
+    const legacyV5 = {
+      ...createFreshSave(),
+      version: 5,
+      currentZone: 'gimpelhaus',
+      goldenSnowflakes: 85,
+      wishesCompleted: 4,
+      litBeacons: ['zwergenwald', 'gimpelhaus'],
+    };
+    const migrated = migrateSave(legacyV5);
+    expect(migrated.version).toBe(6);
+    expect(migrated.currentZone).toBe('gimpelhaus');
+    expect(migrated.goldenSnowflakes).toBe(85);
+    expect(migrated.wishesCompleted).toBe(4);
+    expect(migrated.pitonsFoundIds).toEqual([]);
+    expect(migrated.unlockedItems.climbingAxe).toBe(false);
+    expect(migrated.roteFluehUnlocked).toBe(false);
+    expect(migrated.dwarfCompanionUnlocked).toBe(false);
+    expect(migrated.dwarfCompanionActive).toBe(false);
+  });
+
+  it('runs the 3-Piton Alpine Quest for Bergführer Alois and enforces Climbing Axe physics on Icy Cliff Walls', () => {
+    const storage = new MemoryStorage();
+    const sm = new SaveManager(storage);
+    const bus = new EventBus();
+    const qm = new QuestManager(sm, bus);
+
+    // Before finding 3 pitons, Alois asks Seppi to hunt for the 3 lost Brass Pitons
+    const aloisStart = buildGnomeDialogue('alois', qm.getState());
+    expect(aloisStart.some((l) => l.onEnterAction === 'unlock_climbing_axe')).toBe(false);
+
+    expect(qm.collectPiton('piton_rf_basecamp')).toBe(true);
+    expect(qm.collectPiton('piton_rf_basecamp')).toBe(false); // Idempotent
+    expect(qm.collectPiton('piton_rf_switchback')).toBe(true);
+    expect(qm.collectPiton('piton_gh_trailhead')).toBe(true);
+    expect(qm.getState().pitonsFoundIds.length).toBe(3);
+
+    // Once all 3 Brass Pitons are found, Alois gifts the Climbing Axe!
+    const aloisReady = buildGnomeDialogue('alois', qm.getState());
+    expect(aloisReady.some((l) => l.onEnterAction === 'unlock_climbing_axe')).toBe(true);
+    expect(qm.unlockClimbingAxe()).toBe(true);
+    expect(qm.getState().unlockedItems.climbingAxe).toBe(true);
+
+    // Verify Icy Cliff Wall physics: slips gently without axe, climbs quickly at half stamina drain with axe!
+    const terrain = new HeightmapTerrain(80, () => 0, () => 'snow');
+    const collisions = new CollisionWorld(80);
+    collisions.add({
+      type: 'box',
+      id: 'test_ice_wall',
+      minX: -4,
+      maxX: 4,
+      minZ: -3,
+      maxZ: -1,
+      minY: 0,
+      maxY: 7,
+      iceClimbable: true,
+      standableTop: true,
+    });
+
+    const player = new PlayerController();
+    player.resetTo(0, -0.4, terrain, Math.PI);
+    player.climbingAxeUnlocked = false;
+
+    const pushForwardInput = {
+      moveX: 0,
+      moveZ: -1,
+      jumpPressed: false,
+      jumpHeld: true,
+      interactPressed: false,
+      sledPressed: false,
+      lanternPressed: false,
+      alpenhornPressed: false,
+      snowballPressed: false,
+      aimHeld: false,
+      aimReleased: false,
+      pausePressed: false,
+      cameraYawDelta: 0,
+      cameraPitchDelta: 0,
+      cameraRecenterPressed: false,
+      bellKey: 0,
+      mouseNdcX: 0,
+      mouseNdcY: 0,
+      mouseAimMoved: false,
+      aimMouseDeltaX: 0,
+      aimMouseDeltaY: 0,
+    };
+
+    const fbSlip = player.update(1 / 60, pushForwardInput, 0, terrain, collisions, false);
+    expect(fbSlip.iceSlipped).toBe(true);
+    expect(player.mode).not.toBe('CLIMBING');
+
+    // Now equip the Climbing Axe -> climbs smoothly upward and triggers axeClinked!
+    player.resetTo(0, -0.45, terrain, Math.PI);
+    player.climbingAxeUnlocked = true;
+    let clinked = false;
+    for (let i = 0; i < 45; i++) {
+      const fb = player.update(1 / 60, pushForwardInput, 0, terrain, collisions, false);
+      if (fb.axeClinked) clinked = true;
+    }
+    expect(player.position.y).toBeGreaterThan(2.5);
+    expect(clinked).toBe(true);
+
+    // Verify 3D GnomeRig Climbing Axe visibility + climbing swing animation
+    const rig = createGnomeRig({ withLantern: true, withClimbingAxe: false });
+    rig.setClimbingAxeVisible(true);
+    rig.animate(1 / 60, 0, 'CLIMBING', 1.2);
+    rig.animate(1 / 60, 2.0, 'GROUNDED', 1.5);
+  });
+
+  it('builds Gimpelhaus trail gate & Rote Flüh Peak with 3 Icy Walls, summit beacon, and hides summit Fritzi when walking', () => {
+    withMockCanvas(() => {
+      const storage = new MemoryStorage();
+      const sm = new SaveManager(storage);
+      const bus = new EventBus();
+      const qm = new QuestManager(sm, bus);
+      const particles = new ParticleSystem();
+      const snowTrails = new SnowTrailSystem(64);
+      const snowballs = new SnowballSystem(bus, particles);
+      const registry = new AssetRegistry();
+      const ctx = { registry, quests: qm, bus, particles, snowTrails, snowballs };
+
+      // Gimpelhaus has the Rote Flüh trailhead gate + Brass Piton #3
+      const gh = buildGimpelhausZone(ctx);
+      expect(gh.interactables.some((it) => it.id === 'gh_rote_flueh_gate')).toBe(true);
+      expect(gh.interactables.some((it) => it.id === 'piton:piton_gh_trailhead')).toBe(true);
+      let travelTarget: string | null = null;
+      bus.on('travelToZone', ({ zone }) => {
+        travelTarget = zone;
+      });
+      gh.interactables.find((it) => it.id === 'gh_rote_flueh_gate')!.onInteract();
+      expect(qm.getState().roteFluehUnlocked).toBe(true);
+      expect(travelTarget).toBe('rote_flueh');
+      gh.dispose();
+
+      // Rote Flüh Peak has 3 iceClimbable walls, 2 Brass Pitons, Summit Beacon, and Gipfel-Fritzi
+      const rf = buildRoteFluehZone(ctx);
+      expect(rf.baddie).toBeUndefined(); // Peaceful climbing sanctuary!
+      const iceWalls = rf.collisions.getAll().filter((c) => c.iceClimbable);
+      expect(iceWalls.length).toBe(3);
+      expect(rf.interactables.some((it) => it.id === 'piton:piton_rf_basecamp')).toBe(true);
+      expect(rf.interactables.some((it) => it.id === 'piton:piton_rf_switchback')).toBe(true);
+      expect(rf.interactables.some((it) => it.id === 'rf_summit_beacon')).toBe(true);
+
+      const fritziNpcIt = rf.interactables.find((it) => it.id === 'gnome:gipfel_fritzi')!;
+      expect(fritziNpcIt.enabled).toBe(true);
+
+      // Recruiting Gipfel-Fritzi hides the static summit NPC while Fritzi walks beside Seppi
+      expect(qm.recruitDwarfCompanion()).toBe(true);
+      rf.refreshState();
+      expect(fritziNpcIt.enabled).toBe(false);
+
+      // Setting Fritzi to Resting brings the summit NPC back
+      expect(qm.toggleDwarfCompanion()).toBe(true);
+      expect(qm.getState().dwarfCompanionActive).toBe(false);
+      rf.refreshState();
+      expect(fritziNpcIt.enabled).toBe(true);
+
+      rf.dispose();
+    });
+  });
+
+  it('Gipfel-Fritzi follows Seppi and automatically throws snowballs to scare away Wild Krampus without popping balloons', () => {
+    const bus = new EventBus();
+    const particles = new ParticleSystem();
+    const snowballs = new SnowballSystem(bus, particles);
+    const terrain = new HeightmapTerrain(100, () => 0, () => 'snow');
+    const player = new PlayerController();
+    player.resetTo(0, 0, terrain, 0);
+
+    const baddie = new ZoneBaddie(
+      {
+        id: 'krampus_zwergenwald',
+        name: 'Wild Krampus',
+        kind: 'krampus',
+        home: [0, 8],
+        patrolRadius: 6,
+        aggroRadius: 18,
+        chaseSpeed: 2.2,
+        hitsToScare: 3,
+        scareCry: 'Whoaa! Too frosty!',
+      },
+      terrain,
+    );
+    baddie.position.set(0, 0, 8);
+    snowballs.registerTarget(baddie.asSnowballTarget(bus, particles));
+
+    let balloonPopped = false;
+    snowballs.registerTarget({
+      id: 'balloon:test',
+      getPosition: () => new THREE.Vector3(0, 1.0, 4),
+      radius: 1.4,
+      active: () => !balloonPopped,
+      onHit: () => {
+        balloonPopped = true;
+      },
+    });
+
+    const dwarf = new DwarfCompanionController();
+    dwarf.setActive(true);
+    dwarf.snapNearPlayer(player, terrain);
+    dwarf.throwCooldown = 0;
+
+    let scared = false;
+    bus.on('baddieScared', () => {
+      scared = true;
+    });
+
+    const idleInput = {
+      moveX: 0,
+      moveZ: 0,
+      jumpPressed: false,
+      jumpHeld: false,
+      interactPressed: false,
+      sledPressed: false,
+      lanternPressed: false,
+      alpenhornPressed: false,
+      snowballPressed: false,
+      aimHeld: false,
+      aimReleased: false,
+      pausePressed: false,
+      cameraYawDelta: 0,
+      cameraPitchDelta: 0,
+      cameraRecenterPressed: false,
+      bellKey: 0,
+      mouseNdcX: 0,
+      mouseNdcY: 0,
+      mouseAimMoved: false,
+      aimMouseDeltaX: 0,
+      aimMouseDeltaY: 0,
+    };
+
+    // Simulate ~8 seconds so Gipfel-Fritzi fires 3 automatic snowballs (cooldown 2.5s) and scares Wild Krampus!
+    for (let step = 0; step < Math.ceil((DWARF_THROW_COOLDOWN * 3.4) * 60); step++) {
+      const t = step / 60;
+      dwarf.update(1 / 60, t, player, terrain, snowballs, particles, bus, {
+        baddie,
+        inInterior: false,
+        paused: false,
+        reducedMotion: false,
+      });
+      snowballs.update(1 / 60, player.position, player.yaw, () => {}, idleInput, terrain, false);
+      baddie.update(1 / 60, t, player, terrain, bus, particles, false);
+    }
+
+    expect(dwarf.throwsFired).toBeGreaterThanOrEqual(3);
+    expect(scared).toBe(true);
+    expect(balloonPopped).toBe(false); // Fritzi leaves Festive Snow-Balloons for Seppi!
+
+    // Hiding indoors or toggling inactive hides Fritzi cleanly
+    dwarf.update(1 / 60, 10, player, terrain, snowballs, particles, bus, {
+      baddie,
+      inInterior: true,
+      paused: false,
+      reducedMotion: false,
+    });
+    expect(dwarf.group.visible).toBe(false);
   });
 });
 

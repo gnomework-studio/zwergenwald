@@ -11,6 +11,8 @@ export interface GnomeMeshOptions {
   isKrampus?: boolean;
   withSled?: boolean;
   withLantern?: boolean;
+  withClimbingAxe?: boolean;
+  withSnowGoggles?: boolean;
   scale?: number;
 }
 
@@ -26,6 +28,7 @@ export interface GnomeRig {
   lanternLight: THREE.PointLight | null;
   sledGroup: THREE.Group;
   setLanternVisible: (visible: boolean, lit: boolean) => void;
+  setClimbingAxeVisible: (visible: boolean) => void;
   setCosmetics: (hat: HatStyle, scarf: ScarfStyle) => void;
   triggerSquash: (scaleY: number) => void;
   animate: (dt: number, speed: number, mode: PlayerMode, time: number) => void;
@@ -290,6 +293,67 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
   let activeHatMesh = buildHatVariant(opts.isKrampus ? 'krampus_horns' : 'classic');
   hatPivot.add(activeHatMesh);
 
+  // Cute wooden & frosty-lens Alpine snow goggles strapped across hat brim (for Gipfel-Fritzi!)
+  if (opts.withSnowGoggles) {
+    const goggleGroup = new THREE.Group();
+    goggleGroup.position.set(0, 0.08, 0.25);
+    const strap = new THREE.Mesh(
+      new THREE.TorusGeometry(0.255, 0.025, 5, 14),
+      flatMat(0x52341c, 0.85),
+    );
+    strap.rotation.x = Math.PI / 2;
+    strap.position.set(0, 0, -0.25);
+    const frameMat = flatMat(0xd4a341, 0.42);
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: 0x9ceeff,
+      emissive: 0x45c8ff,
+      emissiveIntensity: 0.65,
+      roughness: 0.18,
+      metalness: 0.35,
+    });
+    for (const gx of [-0.095, 0.095]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.018, 6, 12), frameMat);
+      rim.position.set(gx, 0, 0.02);
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.02, 10), lensMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(gx, 0, 0.02);
+      goggleGroup.add(rim, lens);
+    }
+    goggleGroup.add(strap);
+    hatPivot.add(goggleGroup);
+  }
+
+  // Alpine Climbing Axe (Eispickel): tucked diagonally on Seppi's back when walking, swung in hand while climbing!
+  const axeGroup = new THREE.Group();
+  const axeShaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.028, 0.032, 0.72, 6),
+    flatMat(0x7c4f2b, 0.84),
+  );
+  const axeCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.044, 0.044, 0.07, 6),
+    flatMat(0xd9a738, 0.35),
+  );
+  axeCollar.position.y = 0.28;
+  const axeSteelMat = new THREE.MeshStandardMaterial({
+    color: 0xdbe9f6,
+    emissive: 0x5bc2f0,
+    emissiveIntensity: 0.28,
+    roughness: 0.24,
+    metalness: 0.6,
+    flatShading: true,
+  });
+  const axePick = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.065, 0.34), axeSteelMat);
+  axePick.position.set(0, 0.34, 0.08);
+  axePick.rotation.x = 0.24;
+  const axeSpike = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.12, 5), axeSteelMat);
+  axeSpike.position.set(0, -0.4, 0);
+  axeSpike.rotation.x = Math.PI;
+  axeGroup.add(axeShaft, axeCollar, axePick, axeSpike);
+  axeGroup.visible = Boolean(opts.withClimbingAxe);
+  axeGroup.position.set(-0.04, 0.64, -0.35);
+  axeGroup.rotation.set(0.18, 0.1, -0.58);
+  bodyPivot.add(axeGroup);
+
   // Christmas Lantern held in right mitten + warm additive glow halo
   const lanternGroup = new THREE.Group();
   lanternGroup.position.set(0.38, 0.56, 0.26);
@@ -370,6 +434,9 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
         lanternLight.intensity = visible && lit ? 4.4 : 0;
       }
     },
+    setClimbingAxeVisible(visible: boolean) {
+      axeGroup.visible = visible;
+    },
     setCosmetics(hat: HatStyle, scarf: ScarfStyle) {
       if (hat !== currentHatStyle) {
         hatPivot.remove(activeHatMesh);
@@ -448,6 +515,22 @@ export function createGnomeRig(opts: GnomeMeshOptions = {}): GnomeRig {
         leftLeg.rotation.x *= Math.exp(-10 * dt);
         rightLeg.rotation.x *= Math.exp(-10 * dt);
         hatWobble = Math.sin(time * 2.2) * 0.04;
+      }
+
+      // Climbing Axe position & rhythmic ice-pick swing during CLIMBING
+      if (axeGroup.visible) {
+        if (mode === 'CLIMBING') {
+          const swing = Math.sin(time * 13);
+          rightArm.position.set(0.34, 0.78 + swing * 0.12, 0.24);
+          leftArm.position.set(-0.34, 0.76 - swing * 0.12, 0.24);
+          axeGroup.position.set(0.36, 0.88 + swing * 0.12, 0.34);
+          axeGroup.rotation.set(0.55 + swing * 0.68, 0.0, -0.18);
+        } else {
+          rightArm.position.set(0.32, 0.62, 0.14);
+          leftArm.position.set(-0.32, 0.62, 0.14);
+          axeGroup.position.set(-0.04, 0.64, -0.35);
+          axeGroup.rotation.set(0.18, 0.1, -0.58);
+        }
       }
 
       hatPivot.rotation.x += (hatWobble - hatPivot.rotation.x) * Math.min(1, dt * 10);

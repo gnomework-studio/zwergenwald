@@ -63,6 +63,7 @@ export interface UICallbacks {
   onEquipScarf: (scarf: ScarfStyle) => void;
   onEquipCompanionAccessory?: (accessory: CompanionAccessoryId) => void;
   onSwitchCompanion?: (companionId: string) => void;
+  onToggleDwarfCompanion?: () => void;
   onOpenScrapbook: (tab?: 'scrapbook' | 'wardrobe' | 'waldfreunde' | 'shop') => void;
   onGoalPillClick?: () => void;
   onSkipWish?: () => void;
@@ -89,6 +90,8 @@ export interface UICallbacks {
       | { type: 'give_egg' }
       | { type: 'give_wolp_egg' }
       | { type: 'unlock_horn' }
+      | { type: 'give_climbing_axe' }
+      | { type: 'unlock_fritzi' }
       | { type: 'add_snowflakes'; amount: number }
       | { type: 'spawn_gift' }
       | { type: 'hatch_now' }
@@ -169,6 +172,8 @@ export class GameUI {
   private transitionSub!: HTMLElement;
   private touchLayer!: HTMLElement;
   private hornTouchBtn!: HTMLButtonElement;
+  private pauseDwarfRow!: HTMLElement;
+  private pauseDwarfBtn!: HTMLButtonElement;
 
   private activeLines: DialogueLine[] = [];
   private activeLineIndex = 0;
@@ -415,6 +420,8 @@ export class GameUI {
             <button class="bell-mini-btn" data-dbg="give_egg" type="button">🥚 Tatzel Egg</button>
             <button class="bell-mini-btn" data-dbg="give_wolp_egg" type="button">🪶 Wolp Egg</button>
             <button class="bell-mini-btn" data-dbg="unlock_horn" type="button">🎺 Unlock Horn</button>
+            <button class="bell-mini-btn" data-dbg="give_climbing_axe" type="button">⛏️ Climbing Axe</button>
+            <button class="bell-mini-btn" data-dbg="unlock_fritzi" type="button">🧙 Unlock Fritzi</button>
             <button class="bell-mini-btn" data-dbg="add_snowflakes" type="button">❄️ +100 Snowflakes</button>
             <button class="bell-mini-btn" data-dbg="spawn_gift" type="button">🌠 Drop Gift</button>
             <button class="bell-mini-btn" data-dbg="hatch_now" type="button">🐣 Hatch Now</button>
@@ -492,6 +499,10 @@ export class GameUI {
                 <option value="1.15">Large</option>
               </select>
             </label>
+            <div class="setting-row" id="pause-dwarf-row" style="display:none;">
+              <span>❄️ Gipfel-Fritzi Helper</span>
+              <button class="bell-mini-btn" id="btn-pause-dwarf-toggle" type="button">Following Seppi</button>
+            </div>
           </div>
           <div class="backup-row">
             <button class="bell-mini-btn" id="btn-backup-save" type="button">📋 Backup Save</button>
@@ -567,6 +578,11 @@ export class GameUI {
     this.installTitleBtn = this.root.querySelector('#btn-install-title')!;
     this.installPauseBtn = this.root.querySelector('#btn-install-pause')!;
     this.pauseModal = this.root.querySelector('#pause-modal')!;
+    this.pauseDwarfRow = this.root.querySelector('#pause-dwarf-row')!;
+    this.pauseDwarfBtn = this.root.querySelector('#btn-pause-dwarf-toggle')!;
+    this.pauseDwarfBtn.addEventListener('click', () => {
+      this.cb.onToggleDwarfCompanion?.();
+    });
     this.backupDrawer = this.root.querySelector('#backup-drawer')!;
     this.backupTextarea = this.root.querySelector('#backup-textarea')!;
     this.backupStatus = this.root.querySelector('#backup-status')!;
@@ -729,6 +745,8 @@ export class GameUI {
         if (cmd === 'give_egg') this.cb.onDebugAction?.({ type: 'give_egg' });
         else if (cmd === 'give_wolp_egg') this.cb.onDebugAction?.({ type: 'give_wolp_egg' });
         else if (cmd === 'unlock_horn') this.cb.onDebugAction?.({ type: 'unlock_horn' });
+        else if (cmd === 'give_climbing_axe') this.cb.onDebugAction?.({ type: 'give_climbing_axe' });
+        else if (cmd === 'unlock_fritzi') this.cb.onDebugAction?.({ type: 'unlock_fritzi' });
         else if (cmd === 'add_snowflakes') this.cb.onDebugAction?.({ type: 'add_snowflakes', amount: 100 });
         else if (cmd === 'spawn_gift') this.cb.onDebugAction?.({ type: 'spawn_gift' });
         else if (cmd === 'hatch_now') this.cb.onDebugAction?.({ type: 'hatch_now' });
@@ -1815,6 +1833,46 @@ export class GameUI {
 
       this.scrapbookBody.append(hatTitle, hatGrid, scarfTitle, scarfGrid, accTitle, accGrid);
     } else {
+      // 🏔️ Summit Companion Dwarf (Gipfel-Fritzi) card — walks alongside your Waldfreund!
+      const dwarfHead = document.createElement('div');
+      dwarfHead.className = 'scrapbook-section-title';
+      dwarfHead.textContent = '🏔️ Summit Companion Dwarf (Snowball Protector)';
+
+      const dwarfWrap = document.createElement('div');
+      dwarfWrap.className = 'scrapbook-grid';
+
+      const dwarfCard = document.createElement('div');
+      dwarfCard.className = `stamp-card wf-card${s.dwarfCompanionUnlocked && s.dwarfCompanionActive ? ' done' : ''}`;
+      if (s.dwarfCompanionUnlocked) {
+        dwarfCard.innerHTML = `
+          <div class="wf-card-row">
+            <div class="wf-portrait">${renderGnomePortraitSvg('gipfel_fritzi')}</div>
+            <div class="wf-card-info">
+              <div class="stamp-card-title">
+                <span>Gipfel-Fritzi</span>
+                <span>${s.dwarfCompanionActive ? '❄️ Following' : '🏔️ Resting'}</span>
+              </div>
+              <div class="stamp-card-sub">Walks alongside your Waldfreund and throws frosty snowballs at nearby baddies every 2.5s!</div>
+            </div>
+          </div>
+        `;
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = `wardrobe-btn${s.dwarfCompanionActive ? ' equipped' : ''}`;
+        toggleBtn.textContent = s.dwarfCompanionActive
+          ? '🏔️ Let Fritzi Rest at Summit'
+          : '❄️ Walk With Me, Fritzi!';
+        toggleBtn.addEventListener('click', () => this.cb.onToggleDwarfCompanion?.());
+        dwarfCard.appendChild(toggleBtn);
+      } else {
+        dwarfCard.innerHTML = `
+          <div class="stamp-card-title"><span>Gipfel-Fritzi (Summit Hero)</span><span>🔒 Rote Flüh</span></div>
+          <div class="stamp-card-sub">Hike behind Gimpelhaus Observatory to Rote Flüh Peak, earn the ⛏️ Climbing Axe from Bergführer Alois, and climb to the summit to recruit your snowball-throwing companion dwarf!</div>
+        `;
+      }
+      dwarfWrap.appendChild(dwarfCard);
+      this.scrapbookBody.append(dwarfHead, dwarfWrap);
+
       // 🐾 Waldfreunde Tab: Raised Friends (Cottage Roster) + 28-Form Field Guide!
       const owned = s.companions.owned;
       const discoveredSet = new Set(s.companions.discoveredForms);
@@ -1968,7 +2026,9 @@ export class GameUI {
       const meta = ZONES[id];
       const lit = state.litBeacons.includes(id);
       const isCurrent = id === currentZone;
-      const locked = !state.trailSignThawed && id !== 'zwergenwald';
+      const lockedByTrailSign = !state.trailSignThawed && id !== 'zwergenwald';
+      const lockedByMountainGate = id === 'rote_flueh' && !state.roteFluehUnlocked;
+      const locked = lockedByTrailSign || lockedByMountainGate;
       const isWishZone = wishTargetZone === id && !locked;
 
       const btn = document.createElement('button');
@@ -1982,20 +2042,27 @@ export class GameUI {
           ? isBonus
             ? '⭐ Bonus Lit'
             : '🏮 Lit'
-          : locked
+          : lockedByTrailSign
             ? '❄️ Frozen'
-            : id === 'neunerkoepfle'
-              ? '🚡 Bonus Peak'
-              : isBonus
-                ? '🌲 Explorer Wing'
-                : '✨ Open';
+            : lockedByMountainGate
+              ? '🥾 Via Gimpelhaus'
+              : id === 'rote_flueh'
+                ? '⛏️ Climbing Peak'
+                : id === 'neunerkoepfle'
+                  ? '🚡 Bonus Peak'
+                  : isBonus
+                    ? '🌲 Explorer Wing'
+                    : '✨ Open';
+      const hintText = lockedByMountainGate
+        ? 'Hike through the wooden trailhead arch behind Gimpelhaus Observatory to unlock fast travel!'
+        : meta.beaconGnomeHint;
       btn.innerHTML = `
         <div class="trail-dest-title">
           <span>${meta.name}</span>
           <span>${badge}</span>
         </div>
         <div class="trail-dest-meta">${meta.subtitle}</div>
-        <div class="trail-dest-meta" style="margin-top:4px;opacity:0.85;">${meta.beaconGnomeHint}</div>
+        <div class="trail-dest-meta" style="margin-top:4px;opacity:0.85;">${hintText}</div>
       `;
       btn.addEventListener('click', () => {
         this.closeTrailSign();
@@ -2006,6 +2073,11 @@ export class GameUI {
     this.isModalOpen = true;
     this.trailModal.classList.add('open');
     this.syncOverlayState();
+  }
+
+  setDwarfCompanionStatus(unlocked: boolean, active: boolean): void {
+    this.pauseDwarfRow.style.display = unlocked ? 'flex' : 'none';
+    this.pauseDwarfBtn.textContent = active ? '❄️ Following Seppi' : '🏔️ Resting at Summit';
   }
 
   closeTrailSign(): void {

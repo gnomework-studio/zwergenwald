@@ -608,7 +608,87 @@ export function buildGnomeDialogue(gnomeId: string, state: SaveDataV1): Dialogue
         {
           id: 'start',
           speaker: 'Rosi the Hut Host',
-          text: 'Griaß di, Seppi! Warm your mittens by our crackling Gimpelhaus fireplace deck—your Waldfreund loves the cozy mountain glow too! Don’t miss our Starlight Cinnamon Cocoa and carved Trail Stamp!',
+          text: 'Griaß di, Seppi! Warm your mittens by our crackling Gimpelhaus fireplace deck—and if you’re feeling adventurous, follow the wooden trail arch behind the hut up to Rote Flüh Peak!',
+        },
+      ];
+    }
+
+    case 'alois': {
+      const pitons = state.pitonsFoundIds.length;
+      if (state.unlockedItems.climbingAxe) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Bergführer Alois',
+            text: 'Berg Heil, Seppi! Your Alpine Climbing Axe bites right into the turquoise ice walls—hold Jump against any ice or cliff wall to scale up! Each glowing brazier ledge saves your rope checkpoint, and Gipfel-Fritzi is waiting at the summit cross!',
+          },
+        ];
+      }
+      if (pitons >= 3) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Bergführer Alois',
+            text: 'Wunderbar! You found all 3 lost Brass Pitons! In return, take my trusty Tyrolean Climbing Axe (Eispickel)—with this you can climb straight up the icy Rote Flüh cliffs!',
+            onEnterAction: 'unlock_climbing_axe',
+            choices: [
+              {
+                label: '⛏️ Thank you, Alois! To the summit!',
+                nextId: 'tips',
+              },
+            ],
+          },
+          {
+            id: 'tips',
+            speaker: 'Bergführer Alois',
+            text: 'Warm up at every glowing brazier ledge on your way up! If you ever slip, your scarf will gently glide you right back onto your last warm checkpoint ledge. Say hello to Gipfel-Fritzi at the top!',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Bergführer Alois',
+          text: `Berg Heil, Seppi! Welcome to Rote Flüh Basecamp! Those shimmering turquoise ice walls ahead are way too slick for mittens—you’ll need my Alpine Climbing Axe to reach the Gipfelkreuz summit!`,
+          nextId: 'quest',
+        },
+        {
+          id: 'quest',
+          speaker: 'Bergführer Alois',
+          text: `I dropped 3 shiny Brass Pitons (${pitons}/3 found so far)—2 right around basecamp & the lower switchback here, and 1 near the Gimpelhaus Trailhead! Bring me all 3 and the Climbing Axe is yours!`,
+        },
+      ];
+    }
+
+    case 'gipfel_fritzi': {
+      if (state.dwarfCompanionUnlocked) {
+        return [
+          {
+            id: 'start',
+            speaker: 'Gipfel-Fritzi',
+            text: state.dwarfCompanionActive
+              ? 'Juhu, climbing partner! I’ve got my snowballs packed and I’m walking right beside you across Tannheimer Tal! Any prowling Krampus or Eis-Wichtel won’t stand a chance!'
+              : 'Taking a cozy breather up here by the Gipfelkreuz! Toggle me back on anytime in your 📖 Wanderpass (🐾 Pets) or Pause menu whenever you want snowball backup!',
+          },
+        ];
+      }
+      return [
+        {
+          id: 'start',
+          speaker: 'Gipfel-Fritzi',
+          text: 'Juhu!! You actually climbed all the way to the Rote Flüh Gipfelkreuz! What a view over Tannheimer Tal!',
+          onEnterAction: 'recruit_fritzi',
+          choices: [
+            {
+              label: '❄️ Come explore Tannheimer Tal with me, Fritzi!',
+              nextId: 'joined',
+            },
+          ],
+        },
+        {
+          id: 'joined',
+          speaker: 'Gipfel-Fritzi',
+          text: 'Count me in! I’m the valley’s fastest snowball thrower—I’ll walk right beside you AND your Waldfreund, and whenever a cheeky baddie gets close, I’ll pelt them with snowballs automatically! Try scarf-gliding off the peak for a thrilling ride down!',
         },
       ];
     }
@@ -681,6 +761,14 @@ function buildPostFinaleDialogue(gnomeId: string): DialogueLine[] {
     rosi: [
       'Rosi the Hut Host',
       'The hearth at Gimpelhaus stays crackling all Christmas night for you and your Waldfreund, Seppi!',
+    ],
+    alois: [
+      'Bergführer Alois',
+      'Berg Heil & Frohe Weihnachten! From Rote Flüh Basecamp, the Great Valley Tree shines like a star in the snow!',
+    ],
+    gipfel_fritzi: [
+      'Gipfel-Fritzi',
+      'Best climbing partner in all of North Tyrol! My snowballs are always ready whenever we explore the valley together!',
     ],
   };
   const [speaker, text] = quips[gnomeId] ?? [

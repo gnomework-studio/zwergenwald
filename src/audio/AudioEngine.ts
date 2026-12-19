@@ -47,6 +47,11 @@ const ZONE_MOTIFS: Record<ZoneId, { melody: number[]; harmony: number[]; bass: n
     harmony: [64, 71, 76, 79, 78, 74, 71, 67],
     bass: [48, 48, 52, 52, 55, 55, 50, 48],
   },
+  rote_flueh: {
+    melody: [62, 69, 74, 76, 74, 71, 69, 66],
+    harmony: [66, 74, 78, 81, 78, 74, 71, 69],
+    bass: [50, 50, 55, 55, 57, 57, 50, 45],
+  },
 };
 
 // Distinct character dialogue voice pitch profiles (Hz)
@@ -73,6 +78,8 @@ const GNOME_VOICE_HZ: Record<string, number> = {
   seppl: 375,
   lukas: 315,
   rosi: 525,
+  alois: 270,
+  gipfel_fritzi: 465,
 };
 
 // Chapel Bell Chime frequencies (C5, D5, E5, G5)
@@ -361,6 +368,17 @@ export class AudioEngine {
         this.playSfxTone(620 * pitch, 0.14, 0.09, 'sine', 0);
         this.playSfxTone(780 * pitch, 0.16, 0.1, 'triangle', 0.08);
         this.playSfxTone(920 * pitch, 0.13, 0.11, 'sine', 0.16);
+        break;
+      case 'icePickClink':
+        // Crisp metallic ice-axe bite + crunchy snow chip!
+        this.playSfxTone(1480 * pitch, 0.13, 0.06, 'triangle', 0);
+        this.playSfxTone(2220 * pitch, 0.08, 0.05, 'sine', 0.015);
+        this.playNoiseBurst(0.055, 2200 * pitch, 0.16);
+        break;
+      case 'dwarfThrow':
+        // Cheerful alpine helper whistle + snowball whoosh!
+        this.playSweep(520 * pitch, 860 * pitch, 0.11, 0.13, 'triangle');
+        this.playNoiseBurst(0.08, 1200, 0.14);
         break;
       case 'finaleChord':
         this.playStilleNachtFinale();

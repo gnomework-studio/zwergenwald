@@ -95,6 +95,7 @@ export class SnowballSystem {
     mesh: THREE.Mesh;
     vel: THREE.Vector3;
     life: number;
+    onlyTargetPrefix?: string;
   }> = [];
   private readonly targets: SnowballTarget[] = [];
   private readonly bus: EventBus;
@@ -247,6 +248,37 @@ export class SnowballSystem {
     this.group.add(mesh);
     this.snowballs.push({ mesh, vel: vel.clone(), life: 0 });
     this.bus.emit('sfx', { name: 'snowballThrow' });
+  }
+
+  /**
+   * Launches a visible frosty-blue parabolic snowball from a companion helper (Gipfel-Fritzi).
+   * Optionally restricts hits to targets matching onlyTargetPrefix (e.g. 'baddie:') so Fritzi
+   * helps protect Seppi without popping Seppi's Festive Snow-Balloons or Pine-Bells!
+   */
+  launchHelperSnowball(
+    origin: THREE.Vector3,
+    targetPos: THREE.Vector3,
+    onlyTargetPrefix?: string,
+  ): void {
+    const sol = solveBallisticThrow(origin, targetPos);
+    const mesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.27, 1),
+      new THREE.MeshStandardMaterial({
+        color: 0xe6f8ff,
+        emissive: 0x62d4ff,
+        emissiveIntensity: 0.72,
+        roughness: 0.4,
+      }),
+    );
+    mesh.position.copy(origin);
+    mesh.castShadow = true;
+    this.group.add(mesh);
+    this.snowballs.push({
+      mesh,
+      vel: sol.velocity.clone(),
+      life: 0,
+      onlyTargetPrefix,
+    });
   }
 
   private fireAutoAimThrow(
@@ -470,6 +502,7 @@ export class SnowballSystem {
       let hit = false;
       for (const target of this.targets) {
         if (!target.active()) continue;
+        if (sb.onlyTargetPrefix && !target.id.startsWith(sb.onlyTargetPrefix)) continue;
         if (sb.mesh.position.distanceTo(target.getPosition()) <= target.radius + 0.65) {
           hit = true;
           target.onHit();

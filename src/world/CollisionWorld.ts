@@ -6,6 +6,7 @@ export interface CollisionResult {
   groundedOnCollider: boolean;
   supportY: number;
   touchingClimbable: boolean;
+  touchingIceClimbable: boolean;
   wallNormal: THREE.Vector3;
   hitColliderId: string | null;
 }
@@ -40,6 +41,7 @@ export class CollisionWorld {
     let supportY = terrainY;
     let groundedOnCollider = false;
     let touchingClimbable = false;
+    let touchingIceClimbable = false;
     const wallNormal = new THREE.Vector3();
     let hitColliderId: string | null = null;
 
@@ -89,12 +91,14 @@ export class CollisionWorld {
             wallNormal.set(nx, 0, nz);
             hitColliderId = c.id ?? null;
             if (c.climbable) touchingClimbable = true;
+            if (c.iceClimbable) touchingIceClimbable = true;
           }
-        } else if (c.climbable && distSq < (minDist + 0.32) * (minDist + 0.32)) {
+        } else if ((c.climbable || c.iceClimbable) && distSq < (minDist + 0.35) * (minDist + 0.35)) {
           if (playerTop > c.minY && playerBottom < c.maxY) {
             const dist = Math.sqrt(distSq) || 0.001;
             wallNormal.set(dx / dist, 0, dz / dist);
-            touchingClimbable = true;
+            if (c.climbable) touchingClimbable = true;
+            if (c.iceClimbable) touchingIceClimbable = true;
           }
         }
       } else {
@@ -156,15 +160,17 @@ export class CollisionWorld {
           }
           hitColliderId = c.id ?? null;
           if (c.climbable) touchingClimbable = true;
+          if (c.iceClimbable) touchingIceClimbable = true;
         } else if (
-          c.climbable &&
-          distSq < (playerRadius + 0.35) * (playerRadius + 0.35) &&
+          (c.climbable || c.iceClimbable) &&
+          distSq < (playerRadius + 0.38) * (playerRadius + 0.38) &&
           playerTop > c.minY &&
           playerBottom < c.maxY
         ) {
           const dist = Math.sqrt(distSq) || 0.001;
           wallNormal.set(dx / dist, 0, dz / dist);
-          touchingClimbable = true;
+          if (c.climbable) touchingClimbable = true;
+          if (c.iceClimbable) touchingIceClimbable = true;
         }
       }
     }
@@ -174,6 +180,7 @@ export class CollisionWorld {
       groundedOnCollider,
       supportY,
       touchingClimbable,
+      touchingIceClimbable,
       wallNormal,
       hitColliderId,
     };

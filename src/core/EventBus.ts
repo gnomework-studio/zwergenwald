@@ -54,6 +54,7 @@ export interface GameEvents {
   openCompanionCare: void;
   snowflakesEarned: { amount: number; total: number; reason: string };
   wishCompleted: { wishId: string; title: string; reward: number };
+  travelToZone: { zone: ZoneId };
 }
 
 type Handler<T> = (payload: T) => void;

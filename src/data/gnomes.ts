@@ -264,4 +264,28 @@ export const GNOMES: readonly GnomeDefinition[] = [
     beardColor: 0xf7e8d0,
     facingYaw: -0.6,
   },
+
+  // Zone 10: Rote Flüh Peak (Alpine Climbing Challenge)
+  {
+    id: 'alois',
+    name: 'Bergführer Alois',
+    role: 'Rote Flüh Alpine Mountain Guide',
+    zone: 'rote_flueh',
+    position: [-5.5, 28.0],
+    hatColor: 0x2d7a53,
+    coatColor: 0x8f4c34,
+    beardColor: 0xf2e7d2,
+    facingYaw: 0.65,
+  },
+  {
+    id: 'gipfel_fritzi',
+    name: 'Gipfel-Fritzi',
+    role: 'Summit Snowball Ace & Companion Dwarf',
+    zone: 'rote_flueh',
+    position: [2.8, -22.0],
+    hatColor: 0x45a8e6,
+    coatColor: 0xc9353c,
+    beardColor: 0xfaf7f0,
+    facingYaw: -0.45,
+  },
 ];

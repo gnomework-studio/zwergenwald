@@ -22,6 +22,7 @@ import { SnowballSystem } from '../gameplay/SnowballSystem';
 import { AlpenhornSystem } from '../gameplay/AlpenhornSystem';
 import { ValleyEventsSystem } from '../gameplay/ValleyEventsSystem';
 import { CompanionController } from '../gameplay/CompanionController';
+import { DwarfCompanionController } from '../gameplay/DwarfCompanionController';
 import { getActivePassivePerk } from '../gameplay/CompanionManager';
 import {
   CompanionMiniGameRunner,
@@ -42,6 +43,7 @@ import { buildGraenAlmZone } from '../world/zones/GraenAlmZone';
 import { buildSchattwaldZone } from '../world/zones/SchattwaldZone';
 import { buildFuessenerJoechleZone } from '../world/zones/FuessenerJoechleZone';
 import { buildGimpelhausZone } from '../world/zones/GimpelhausZone';
+import { buildRoteFluehZone } from '../world/zones/RoteFluehZone';
 import { buildInteriorScene, type InteriorId } from '../world/zones/InteriorZones';
 import type { ZoneInstance } from '../world/ZoneBase';
 import type { GameSettings, Interactable, ZoneId } from '../types';
@@ -71,6 +73,7 @@ export class GameEngine {
   private readonly valleyEvents: ValleyEventsSystem;
   private readonly alpenhorn = new AlpenhornSystem();
   private readonly companionCtrl = new CompanionController();
+  private readonly dwarfCtrl = new DwarfCompanionController();
   private readonly companionGames: CompanionMiniGameRunner;
   private readonly player = new PlayerController();
   private readonly playerRig: GnomeRig;
@@ -140,6 +143,7 @@ export class GameEngine {
       this.firefly.group,
       this.alpenhorn.group,
       this.companionCtrl.group,
+      this.dwarfCtrl.group,
       this.companionGames.group,
     );
     this.snowballs = new SnowballSystem(this.bus, this.particles);
@@ -236,6 +240,14 @@ export class GameEngine {
           if (this.activeZone) {
             this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
           }
+        }
+      },
+      onToggleDwarfCompanion: () => {
+        this.audio.unlock();
+        this.quests.toggleDwarfCompanion();
+        this.syncPlayerFromQuests();
+        if (this.quests.getState().dwarfCompanionActive && this.activeZone) {
+          this.dwarfCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
         }
       },
       onOpenScrapbook: (tab) => {
@@ -364,6 +376,17 @@ export class GameEngine {
         } else if (act.type === 'unlock_horn') {
           this.quests.unlockAlpenhorn();
           this.syncPlayerFromQuests();
+        } else if (act.type === 'give_climbing_axe') {
+          this.quests.unlockRoteFlueh();
+          this.quests.unlockClimbingAxe();
+          this.syncPlayerFromQuests();
+        } else if (act.type === 'unlock_fritzi') {
+          this.quests.unlockRoteFlueh();
+          this.quests.recruitDwarfCompanion();
+          this.syncPlayerFromQuests();
+          if (this.activeZone) {
+            this.dwarfCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
+          }
         } else if (act.type === 'add_snowflakes') {
           this.quests.earnSnowflakes(act.amount, 'Parent Debug');
         } else if (act.type === 'spawn_gift') {
@@ -484,6 +507,11 @@ export class GameEngine {
     });
     this.bus.on('openTrailSign', () => {
       this.ui.openTrailSign(this.activeZone?.id ?? 'zwergenwald', this.quests.getState());
+    });
+    this.bus.on('travelToZone', ({ zone }) => {
+      this.audio.unlock();
+      this.activeInterior = null;
+      void this.travelToZone(zone);
     });
     this.bus.on('openScrapbook', ({ tab }) => {
       this.ui.openScrapbook(this.quests.getState(), tab);
@@ -794,6 +822,27 @@ export class GameEngine {
         this.quests.unlockAlpenhorn();
         this.syncPlayerFromQuests();
         break;
+      case 'unlock_climbing_axe':
+        this.quests.unlockClimbingAxe();
+        this.syncPlayerFromQuests();
+        this.particles.emitSparkles(
+          this.player.position.clone().add(new THREE.Vector3(0, 1.3, 0)),
+          0x8beeff,
+          26,
+        );
+        break;
+      case 'recruit_fritzi':
+        this.quests.recruitDwarfCompanion();
+        this.syncPlayerFromQuests();
+        if (this.activeZone) {
+          this.dwarfCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
+        }
+        this.particles.emitSparkles(
+          this.player.position.clone().add(new THREE.Vector3(0, 1.3, 0)),
+          0xffe478,
+          30,
+        );
+        break;
       case 'start_companion_hide_and_seek':
         this.startCompanionMiniGame('hide_and_seek');
         break;
@@ -912,14 +961,18 @@ export class GameEngine {
     const s = this.quests.getState();
     this.player.lanternUnlocked = s.unlockedItems.lantern;
     this.player.sledUnlocked = s.unlockedItems.sled;
+    this.player.climbingAxeUnlocked = s.unlockedItems.climbingAxe;
     this.player.companionPerk = getActivePassivePerk(this.quests.companions.getActive());
     if (s.unlockedItems.lantern && !this.player.lanternLit) {
       this.player.lanternLit = true;
     }
     this.player.setMaxStamina(this.quests.getMaxStaminaPips());
     this.playerRig.setLanternVisible(this.player.lanternUnlocked, this.player.lanternLit);
+    this.playerRig.setClimbingAxeVisible(s.unlockedItems.climbingAxe);
     this.playerRig.setCosmetics(s.equippedHat, s.equippedScarf);
     this.companionCtrl.syncRig(this.quests.companions, s.equippedScarf);
+    this.dwarfCtrl.setActive(s.dwarfCompanionUnlocked && s.dwarfCompanionActive);
+    this.ui.setDwarfCompanionStatus(s.dwarfCompanionUnlocked, s.dwarfCompanionActive);
     this.ui.updateCompanionHudButton(this.quests.companions.getActive());
     this.ui.setAlpenhornUnlocked(s.unlockedItems.alpenhorn);
   }
@@ -1002,6 +1055,10 @@ export class GameEngine {
       case 'gimpelhaus':
         this.activeZone = buildGimpelhausZone(ctx);
         break;
+      case 'rote_flueh':
+        this.quests.unlockRoteFlueh();
+        this.activeZone = buildRoteFluehZone(ctx);
+        break;
       case 'zwergenwald':
       default:
         this.activeZone = buildZwergenwaldZone(ctx);
@@ -1016,6 +1073,7 @@ export class GameEngine {
     this.playerRig.root.position.copy(this.player.position);
     this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
     this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
+    this.dwarfCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
     this.cameraRig.snapBehind(this.player.position, this.player.yaw);
 
     this.quests.setCurrentZone(zoneId);
@@ -1132,6 +1190,21 @@ export class GameEngine {
           }
           if (fb.jumped) this.audio.playSfx('jump');
           if (fb.sledStarted) this.audio.playSfx('sledWhoosh');
+          if (fb.axeClinked) {
+            this.audio.playSfx('icePickClink', 0.92 + Math.random() * 0.16);
+            this.particles.emitSparkles(
+              this.player.position.clone().add(new THREE.Vector3(0, 1.0, 0)),
+              0xbdf4ff,
+              6,
+            );
+          }
+          if (fb.iceSlipped) {
+            this.audio.playSfx('iceStep', 1.3);
+            this.ui.showToast(
+              '🧊 Too slippery! Collect 3 Brass Pitons for Bergführer Alois to earn the ⛏️ Climbing Axe!',
+              3400,
+            );
+          }
           if (fb.lanternToggled) {
             this.audio.playSfx('lanternIgnite');
             // Pulsing [R] while lantern was already lit keeps it lit and releases the Guiding Firefly!
@@ -1312,6 +1385,22 @@ export class GameEngine {
             playerScarf: this.quests.getState().equippedScarf,
             overrideTarget: gameOverride.overrideTarget,
             overrideAuraColor: gameOverride.overrideAuraColor,
+          },
+        );
+
+        this.dwarfCtrl.update(
+          fixedDt,
+          this.elapsed,
+          this.player,
+          this.activeZone.terrain,
+          this.snowballs,
+          this.particles,
+          this.bus,
+          {
+            baddie: this.activeZone.baddie,
+            inInterior: Boolean(this.activeInterior),
+            paused: this.ui.isModalOpen || this.bellMiniGameActive,
+            reducedMotion: settings.reducedMotion,
           },
         );
 

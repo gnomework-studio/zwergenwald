@@ -12,6 +12,7 @@ export const ZONE_ORDER: ZoneId[] = [
   'schattwald',
   'fuessener_joechle',
   'gimpelhaus',
+  'rote_flueh',
 ];
 
 export const ZONES: Record<ZoneId, ZoneMeta> = {
@@ -104,5 +105,15 @@ export const ZONES: Record<ZoneId, ZoneMeta> = {
     spawn: [0, 32],
     size: 138,
     beaconGnomeHint: 'Illuminate 3 Christmas constellations across the sky with your Alpenhorn!',
+  },
+  rote_flueh: {
+    id: 'rote_flueh',
+    name: 'Rote Flüh Peak',
+    subtitle: 'Rosy Alpine Cliff Ascent & Gipfelkreuz • Climbing Challenge',
+    description:
+      'Towering rosy-red limestone cliffs above Gimpelhaus! Earn the Climbing Axe from Bergführer Alois, scale 4 warm-checkpoint ledges, and recruit Snowball Ace Gipfel-Fritzi at the summit!',
+    spawn: [0, 34],
+    size: 136,
+    beaconGnomeHint: 'Find 3 Brass Pitons for the ⛏️ Climbing Axe & climb to the Rote Flüh summit!',
   },
 };
