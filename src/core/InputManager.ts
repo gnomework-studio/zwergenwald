@@ -17,6 +17,7 @@ export class InputManager {
   private lastMouseY: number | null = null;
   private wasAimHeld = false;
   private cameraDragDelta = 0;
+  private cameraPitchDragDelta = 0;
   private bellKeyQueued = 0;
   private prevGamepadButtons: boolean[] = [];
 
@@ -133,6 +134,14 @@ export class InputManager {
     this.cameraDragDelta += deltaRadians;
   }
 
+  addCameraPitchDrag(deltaRadians: number): void {
+    this.cameraPitchDragDelta += deltaRadians;
+  }
+
+  triggerCameraRecenter(): void {
+    this.queuedPresses.add('Touch:recenter');
+  }
+
   sample(): InputSnapshot {
     let moveX = this.touchMoveX;
     let moveZ = this.touchMoveZ;
@@ -144,6 +153,8 @@ export class InputManager {
 
     let cameraYawDelta = this.cameraDragDelta;
     this.cameraDragDelta = 0;
+    let cameraPitchDelta = this.cameraPitchDragDelta;
+    this.cameraPitchDragDelta = 0;
     if (this.keys.has('KeyQ')) cameraYawDelta += 0.032;
     if (this.keys.has('KeyC')) cameraYawDelta -= 0.032;
 
@@ -161,6 +172,7 @@ export class InputManager {
       this.consume('KeyT') || this.consume('AimFireClick') || this.consume('Touch:snowball');
     let pausePressed =
       this.consume('Escape') || this.consume('KeyM') || this.consume('Touch:pause');
+    let cameraRecenterPressed = this.consume('KeyV') || this.consume('Touch:recenter');
 
     let aimHeld = this.keys.has('KeyF') || this.rightMouseHeld || this.touchAimHeld;
 
@@ -178,6 +190,10 @@ export class InputManager {
       if (rx !== 0) {
         cameraYawDelta -= rx * 0.036;
       }
+      const ry = Math.abs(gp.axes[3] ?? 0) > dead ? gp.axes[3] : 0;
+      if (ry !== 0) {
+        cameraPitchDelta += ry * 0.024;
+      }
 
       const btnDown = (i: number) => Boolean(gp.buttons[i]?.pressed);
       const btnEdge = (i: number) => btnDown(i) && !this.prevGamepadButtons[i];
@@ -191,6 +207,7 @@ export class InputManager {
       if (btnDown(6)) aimHeld = true;
       if (btnEdge(7)) snowballPressed = true;
       if (btnEdge(9)) pausePressed = true;
+      if (btnEdge(11)) cameraRecenterPressed = true;
       if (btnDown(4)) cameraYawDelta += 0.032;
       if (btnDown(5)) cameraYawDelta -= 0.032;
 
@@ -235,6 +252,8 @@ export class InputManager {
       mouseAimMoved,
       pausePressed,
       cameraYawDelta,
+      cameraPitchDelta,
+      cameraRecenterPressed,
       bellKey,
     };
   }

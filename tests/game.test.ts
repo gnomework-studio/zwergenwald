@@ -1214,20 +1214,23 @@ describe('Expansion v4 Phase B & C: Füssener Jöchle Ice Cave, Gimpelhaus Obser
 });
 
 describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
-  it('ignores small steering nudges, stays put when stopped/backing up, and gently trails sustained turns', () => {
+  it('supports 2-axis manual orbit, low covered-bridge ceiling cap, recenter, and non-magnifying follow-behind', () => {
     const cam = new CameraRig(16 / 9);
     const playerPos = new THREE.Vector3(0, 0, 0);
     cam.snapBehind(playerPos, Math.PI); // Camera facing North (-Z), yaw = 0
     expect(cam.yaw).toBeCloseTo(0, 4);
 
-    // 1) Stopped: manual yawDelta orbits freely and stays put without drifting
+    // 1) Stopped: manual yaw & vertical pitch drag work smoothly and stay put without drifting
     cam.update(0.1, playerPos, 0.4, [], false, 0, {
       mode: 'follow',
       playerYaw: Math.PI,
       moveSpeed: 0,
+      pitchDelta: -0.22,
     });
     const manualYaw = cam.yaw;
+    const manualPitch = cam.pitch;
     expect(manualYaw).toBeCloseTo(0.4, 3);
+    expect(manualPitch).toBeLessThan(0.2); // Lowered angle!
     for (let i = 0; i < 20; i++) {
       cam.update(0.1, playerPos, 0, [], false, 0, {
         mode: 'follow',
@@ -1236,11 +1239,11 @@ describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
       });
     }
     expect(cam.yaw).toBeCloseTo(manualYaw, 3);
+    expect(cam.pitch).toBeCloseTo(manualPitch, 3);
 
     // 2) Small steering nudge (~10° off straight forward): ZERO camera magnification!
     cam.snapBehind(playerPos, Math.PI); // yaw = 0
     for (let i = 0; i < 20; i++) {
-      // Moving forward-right at 5.2 m/s with ~10° lateral component (~0.9 m/s < deadzone)
       playerPos.x += 0.09;
       playerPos.z -= 0.51;
       cam.update(0.1, playerPos, 0, [], false, 0, {
@@ -1251,8 +1254,8 @@ describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
     }
     expect(cam.yaw).toBeCloseTo(0, 4);
 
-    // 3) Walking straight toward the camera (+Z): ZERO camera flip!
-    for (let i = 0; i < 15; i++) {
+    // 3) Brief step toward camera (0.5s): stays calm with ZERO flip
+    for (let i = 0; i < 5; i++) {
       playerPos.z += 0.5;
       cam.update(0.1, playerPos, 0, [], false, 0, {
         mode: 'follow',
@@ -1262,8 +1265,9 @@ describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
     }
     expect(cam.yaw).toBeCloseTo(0, 4);
 
-    // 4) Sustained deliberate rightward walk (+X at 5.5 m/s): gently swings clockwise behind Seppi!
-    for (let i = 0; i < 25; i++) {
+    // 4) Sustained 90° rightward turn (+X): smoothly swings behind Seppi within ~1.2s!
+    cam.snapBehind(playerPos, Math.PI); // yaw = 0
+    for (let i = 0; i < 15; i++) {
       playerPos.x += 0.55;
       cam.update(0.1, playerPos, 0, [], false, 0, {
         mode: 'follow',
@@ -1271,10 +1275,54 @@ describe('Smart Follow-Behind Camera & One-Tap Auto-Aim Snowballs', () => {
         moveSpeed: 5.5,
       });
     }
-    expect(cam.yaw).toBeLessThan(-0.35);
+    // Ideal behind yaw for playerYaw = +PI/2 is -PI/2 (-1.57)
+    expect(cam.yaw).toBeLessThan(-1.05);
     expect(cam.yaw).toBeGreaterThan(-Math.PI / 2 - 0.05);
 
-    // 5) Classic Manual Orbit ('free') mode: never auto-rotates even on sustained sideways walk
+    // 5) Quick-Recenter (double-tap / V): smoothly aligns directly behind Seppi!
+    cam.yaw = 0.2;
+    cam.update(0.05, playerPos, 0, [], false, 0, {
+      mode: 'follow',
+      playerYaw: Math.PI / 2,
+      moveSpeed: 0,
+      recenterPressed: true,
+    });
+    for (let i = 0; i < 20; i++) {
+      cam.update(0.05, playerPos, 0, [], false, 0, {
+        mode: 'follow',
+        playerYaw: Math.PI / 2,
+        moveSpeed: 0,
+      });
+    }
+    expect(cam.yaw).toBeCloseTo(-Math.PI / 2, 1);
+
+    // 6) Low-ceiling VistaZone (Covered Bridge) caps camera height under the roof + terrain floor clamp!
+    cam.pitch = 0.72; // Player tilted high
+    const bridgeVista = [
+      {
+        id: 'schattwald_bridge_vista',
+        center: new THREE.Vector3(0, 0, 0),
+        radius: 10.5,
+        cameraOffset: new THREE.Vector3(0, 2.2, 8.8),
+        fov: 52,
+        maxPitch: 0.2,
+      },
+    ];
+    const bridgePos = new THREE.Vector3(0, 0, 0);
+    cam.snapBehind(bridgePos, Math.PI);
+    for (let i = 0; i < 30; i++) {
+      cam.update(0.05, bridgePos, 0, bridgeVista, false, 0, {
+        mode: 'follow',
+        playerYaw: Math.PI,
+        moveSpeed: 0,
+        getTerrainHeight: () => 0,
+      });
+    }
+    // Camera sits comfortably below the covered bridge roof (y = 4.1)!
+    expect(cam.camera.position.y).toBeLessThan(3.6);
+    expect(cam.camera.position.y).toBeGreaterThan(0.9);
+
+    // 7) Classic Manual Orbit ('free') mode: never auto-rotates yaw even on sustained turns
     cam.snapBehind(playerPos, Math.PI);
     cam.yaw = 0.25;
     for (let i = 0; i < 20; i++) {

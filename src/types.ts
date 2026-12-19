@@ -222,6 +222,8 @@ export interface VistaZone {
   radius: number;
   cameraOffset: THREE.Vector3;
   fov: number;
+  /** Optional ceiling pitch cap (radians) for low-roof landmarks like the Covered Bridge or Ice Cave */
+  maxPitch?: number;
 }
 
 export interface ColliderCylinder {
@@ -269,5 +271,7 @@ export interface InputSnapshot {
   mouseAimMoved: boolean;
   pausePressed: boolean;
   cameraYawDelta: number;
+  cameraPitchDelta?: number;
+  cameraRecenterPressed?: boolean;
   bellKey: number; // 0 = none, 1..4 = bell index
 }

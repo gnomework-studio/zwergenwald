@@ -529,8 +529,9 @@ export function buildFuessenerJoechleZone(ctx: ZoneBuildContext): ZoneInstance {
       id: 'fj_cave_vista',
       center: new THREE.Vector3(0, terrain.getHeight(0, -14), -14),
       radius: 10,
-      cameraOffset: new THREE.Vector3(0, 5.2, 11.2),
+      cameraOffset: new THREE.Vector3(0, 3.0, 9.8),
       fov: 58,
+      maxPitch: 0.26,
     },
   ];
 

@@ -196,9 +196,10 @@ export function buildSchattwaldZone(ctx: ZoneBuildContext): ZoneInstance {
     {
       id: 'schattwald_bridge_vista',
       center: new THREE.Vector3(0, 0, 0),
-      radius: 12,
-      cameraOffset: new THREE.Vector3(9.5, 9.5, 16.5),
-      fov: 50,
+      radius: 10.5,
+      cameraOffset: new THREE.Vector3(0, 2.2, 8.8),
+      fov: 52,
+      maxPitch: 0.2,
     },
   ];
 

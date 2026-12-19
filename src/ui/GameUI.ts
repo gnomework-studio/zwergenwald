@@ -258,7 +258,7 @@ export class GameUI {
       </button>
 
       <div class="controls-hint">
-        WASD: Move • Space: Jump/Glide/Climb • E: Interact • R: Lantern • H: Horn • Shift: Sled • Tap F: Auto-Aim Snowball (Hold: Arc) • J: Scrapbook • P: Photo Mode
+        WASD: Move • Space: Jump/Glide • E: Interact • R: Lantern • H: Horn • Shift: Sled • Drag/Q/C: Camera (V: Center) • F: Snowball • J: Scrapbook • P: Photo
       </div>
 
       <!-- Holiday Postcard Photo Mode Overlay -->

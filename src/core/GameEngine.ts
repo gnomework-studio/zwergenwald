@@ -527,7 +527,7 @@ export class GameEngine {
   }
 
   private setupCanvasCameraDrag(): void {
-    let pointerActive = false;
+    let activePointerId: number | null = null;
     let dragging = false;
     let downX = 0;
     let downY = 0;
@@ -535,10 +535,13 @@ export class GameEngine {
     let maxMoved = 0;
     let lastX = 0;
     let lastY = 0;
+    let lastEmptyTapTime = 0;
+    let lastEmptyTapX = 0;
+    let lastEmptyTapY = 0;
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      pointerActive = true;
+      if (e.button !== 0 || activePointerId !== null) return;
+      activePointerId = e.pointerId;
       dragging = this.photoModeActive;
       downX = e.clientX;
       downY = e.clientY;
@@ -549,7 +552,7 @@ export class GameEngine {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!pointerActive) return;
+      if (activePointerId === null || e.pointerId !== activePointerId) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
@@ -558,7 +561,9 @@ export class GameEngine {
       const movedFromDown = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (movedFromDown > maxMoved) maxMoved = movedFromDown;
 
-      if (!dragging && movedFromDown >= 10 && (this.photoModeActive || downY < window.innerHeight * 0.62)) {
+      // Touch buttons & joystick capture their own events above the canvas,
+      // so ANY open-canvas drag orbits smoothly (even multi-touching with the joystick!)
+      if (!dragging && movedFromDown >= 6) {
         dragging = true;
       }
       if (!dragging) return;
@@ -566,52 +571,90 @@ export class GameEngine {
       if (this.photoModeActive) {
         this.photoYaw -= dx * 0.007;
         this.photoPitch = THREE.MathUtils.clamp(this.photoPitch + dy * 0.005, 0.08, 1.15);
-      } else {
-        this.input.addCameraYawDrag(-dx * 0.0045);
+      } else if (!this.ui.isModalOpen && !this.snowballs.isAiming) {
+        this.input.addCameraYawDrag(-dx * 0.0068);
+        this.input.addCameraPitchDrag(dy * 0.0046);
       }
     });
 
     window.addEventListener('pointerup', (e) => {
-      if (!pointerActive) return;
+      if (activePointerId === null || e.pointerId !== activePointerId) return;
       const duration = performance.now() - downTime;
       const wasShortTap = maxMoved < 10 && duration < 250 && !dragging;
-      pointerActive = false;
+      const wasRecenterTap = maxMoved < 14 && duration < 320 && !dragging;
+      activePointerId = null;
       dragging = false;
 
-      // Secondary 3D tap-to-care: only on a clean short tap (<10px, <250ms), never triggers jump/throw/drag
       if (
-        wasShortTap &&
         !this.ui.isModalOpen &&
         !this.photoModeActive &&
         !this.finale.active &&
         !this.bellMiniGameActive &&
-        !this.snowballs.isAiming &&
-        this.quests.companions.getActive()
+        !this.snowballs.isAiming
       ) {
-        const rect = this.canvas.getBoundingClientRect();
-        this.tapNdc.set(
-          ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
-          -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
-        );
-        this.tapRaycaster.setFromCamera(this.tapNdc, this.cameraRig.camera);
-        if (this.companionCtrl.hitTestRay(this.tapRaycaster)) {
-          this.audio.unlock();
-          this.ui.openCompanionCare(this.quests.companions.getActive());
+        // Secondary 3D tap-to-care on companion (strict <10px, <250ms tap)
+        if (wasShortTap && this.quests.companions.getActive()) {
+          const rect = this.canvas.getBoundingClientRect();
+          this.tapNdc.set(
+            ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+            -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
+          );
+          this.tapRaycaster.setFromCamera(this.tapNdc, this.cameraRig.camera);
+          if (this.companionCtrl.hitTestRay(this.tapRaycaster)) {
+            this.audio.unlock();
+            this.ui.openCompanionCare(this.quests.companions.getActive());
+            lastEmptyTapTime = 0;
+            return;
+          }
+        }
+
+        // Double-tap open snow/sky smoothly recenters camera behind Seppi!
+        if (wasRecenterTap) {
+          const now = performance.now();
+          if (
+            now - lastEmptyTapTime < 450 &&
+            Math.hypot(e.clientX - lastEmptyTapX, e.clientY - lastEmptyTapY) < 56
+          ) {
+            this.input.triggerCameraRecenter();
+            lastEmptyTapTime = 0;
+          } else {
+            lastEmptyTapTime = now;
+            lastEmptyTapX = e.clientX;
+            lastEmptyTapY = e.clientY;
+          }
         }
       }
     });
 
-    window.addEventListener('pointercancel', () => {
-      pointerActive = false;
-      dragging = false;
+    this.canvas.addEventListener('dblclick', () => {
+      if (
+        !this.ui.isModalOpen &&
+        !this.photoModeActive &&
+        !this.finale.active &&
+        !this.bellMiniGameActive &&
+        !this.snowballs.isAiming
+      ) {
+        this.input.triggerCameraRecenter();
+      }
+    });
+
+    window.addEventListener('pointercancel', (e) => {
+      if (activePointerId !== null && e.pointerId === activePointerId) {
+        activePointerId = null;
+        dragging = false;
+      }
     });
 
     this.canvas.addEventListener(
       'wheel',
       (e) => {
-        if (!this.photoModeActive) return;
+        if (this.ui.isModalOpen) return;
         e.preventDefault();
-        this.photoDist = THREE.MathUtils.clamp(this.photoDist + e.deltaY * 0.006, 3.2, 18);
+        if (this.photoModeActive) {
+          this.photoDist = THREE.MathUtils.clamp(this.photoDist + e.deltaY * 0.006, 3.2, 18);
+        } else {
+          this.input.addCameraPitchDrag(e.deltaY * 0.00045);
+        }
       },
       { passive: false },
     );
@@ -1304,6 +1347,9 @@ export class GameEngine {
             playerYaw: this.player.yaw,
             moveSpeed: fb.speed,
             isAiming: this.snowballs.isAiming,
+            pitchDelta: this.ui.isModalOpen ? 0 : (input.cameraPitchDelta ?? 0),
+            recenterPressed: !this.ui.isModalOpen && Boolean(input.cameraRecenterPressed),
+            getTerrainHeight: (x, z) => this.activeZone!.terrain.getHeight(x, z),
           },
         );
       }
