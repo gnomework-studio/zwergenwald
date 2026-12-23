@@ -270,6 +270,7 @@ export function getTimberPlankTexture(): THREE.CanvasTexture | null {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
+  tex.userData.shared = true;
   tex.needsUpdate = true;
   cachedTimberTex = tex;
   return tex;
@@ -308,6 +309,7 @@ export function getStoneMasonryTexture(): THREE.CanvasTexture | null {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
+  tex.userData.shared = true;
   tex.needsUpdate = true;
   cachedStoneTex = tex;
   return tex;
@@ -357,6 +359,7 @@ export function getPlasterTimberTexture(): THREE.CanvasTexture | null {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
+  tex.userData.shared = true;
   tex.needsUpdate = true;
   cachedPlasterTex = tex;
   return tex;
@@ -397,6 +400,7 @@ export function getSnowDriftBumpTexture(): THREE.CanvasTexture | null {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(16, 16);
+  tex.userData.shared = true;
   tex.needsUpdate = true;
   cachedSnowBumpTex = tex;
   return tex;
@@ -419,6 +423,7 @@ export function getContactShadowTexture(): THREE.CanvasTexture | null {
   ctx.fillRect(0, 0, 64, 64);
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.userData.shared = true;
   tex.needsUpdate = true;
   cachedContactShadowTex = tex;
   return tex;

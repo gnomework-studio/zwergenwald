@@ -17,6 +17,11 @@ export class AssetRegistry {
   private windowTex = createChaletWindowTexture();
   private zwergenwaldSignTex = createZwergenwaldSignTexture();
 
+  constructor() {
+    this.windowTex.userData.shared = true;
+    this.zwergenwaldSignTex.userData.shared = true;
+  }
+
   registerGltfOverride(id: string, template: THREE.Object3D): void {
     this.gltfOverrides.set(id, template);
   }

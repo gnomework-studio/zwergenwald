@@ -18,6 +18,7 @@ export class SnowTrailSystem {
     this.ctx = this.canvas.getContext('2d')!;
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.userData.shared = true;
     this.clear(worldSize);
   }
 

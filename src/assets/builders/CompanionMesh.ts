@@ -106,6 +106,7 @@ function getEggTexture(crackLevel: 0 | 1 | 2): THREE.CanvasTexture | null {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
   eggTextures.set(crackLevel, tex);
   return tex;
 }
@@ -152,6 +153,7 @@ function getGingerbreadTexture(): THREE.CanvasTexture | null {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
   gingerbreadTexture = tex;
   return tex;
 }
@@ -181,6 +183,7 @@ function getEmoteTexture(kind: 'heart' | 'zzz'): THREE.CanvasTexture | null {
     ctx.stroke();
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.shared = true;
     heartSpriteTex = tex;
     return tex;
   }
@@ -200,6 +203,7 @@ function getEmoteTexture(kind: 'heart' | 'zzz'): THREE.CanvasTexture | null {
   ctx.fillText('z', 52, 20);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
   zzzSpriteTex = tex;
   return tex;
 }

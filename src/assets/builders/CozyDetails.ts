@@ -18,6 +18,7 @@ function getGlowHaloTexture(): THREE.CanvasTexture | null {
   ctx.fillRect(0, 0, 128, 128);
   cachedHaloTex = new THREE.CanvasTexture(c);
   cachedHaloTex.colorSpace = THREE.SRGBColorSpace;
+  cachedHaloTex.userData.shared = true;
   return cachedHaloTex;
 }
 

@@ -221,6 +221,7 @@ export function buildZoneCompassPoints(
 }
 
 export function disposeObjectTree(root: THREE.Object3D): void {
+  const disposedTextures = new Set<THREE.Texture>();
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.geometry) {
@@ -229,6 +230,12 @@ export function disposeObjectTree(root: THREE.Object3D): void {
     if (mesh.material) {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const m of mats) {
+        for (const val of Object.values(m)) {
+          if (val instanceof THREE.Texture && !val.userData?.shared && !disposedTextures.has(val)) {
+            disposedTextures.add(val);
+            val.dispose();
+          }
+        }
         m.dispose();
       }
     }

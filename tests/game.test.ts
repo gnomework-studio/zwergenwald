@@ -62,6 +62,7 @@ import { createGnomeRig } from '../src/assets/builders/GnomeMesh';
 import { buildFuessenerJoechleZone } from '../src/world/zones/FuessenerJoechleZone';
 import { buildGimpelhausZone } from '../src/world/zones/GimpelhausZone';
 import { buildRoteFluehZone } from '../src/world/zones/RoteFluehZone';
+import { disposeObjectTree } from '../src/world/ZoneBase';
 import {
   DWARF_THROW_COOLDOWN,
   DwarfCompanionController,
@@ -2070,6 +2071,33 @@ describe('Bug Fix Regressions', () => {
     expect(climbPlayer.mode).toBe('CLIMBING');
     expect(climbPlayer.stamina).toBe(2.0);
     expect(climbPlayer.position.y).toBeCloseTo(3.0, 3);
+  });
+
+  it('Bug 2: disposeObjectTree disposes zone-owned textures while skipping shared cached textures', () => {
+    const ownedTex = new THREE.Texture();
+    const sharedTex = new THREE.Texture();
+    sharedTex.userData.shared = true;
+
+    let ownedDisposed = 0;
+    let sharedDisposed = 0;
+    ownedTex.addEventListener('dispose', () => {
+      ownedDisposed += 1;
+    });
+    sharedTex.addEventListener('dispose', () => {
+      sharedDisposed += 1;
+    });
+
+    const root = new THREE.Group();
+    const m1 = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshStandardMaterial({ map: ownedTex, bumpMap: sharedTex }),
+    );
+    const m2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: ownedTex }));
+    root.add(m1, m2);
+
+    disposeObjectTree(root);
+    expect(ownedDisposed).toBe(1); // Disposed exactly once even when referenced twice
+    expect(sharedDisposed).toBe(0); // Shared cached texture untouched
   });
 });
 
