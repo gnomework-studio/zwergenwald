@@ -92,6 +92,40 @@ export class PlayerController {
     if (frozenInput) {
       this.velocity.x *= Math.pow(0.05, dt);
       this.velocity.z *= Math.pow(0.05, dt);
+
+      if (this.mode === 'CLIMBING') {
+        // Frozen climber stays safely latched without losing stamina or slipping
+        this.velocity.y = 0;
+      } else if (!this.grounded) {
+        if (this.mode === 'GLIDING') {
+          this.mode = 'AIRBORNE';
+        }
+        this.velocity.y -= (this.mode === 'SLEDDING' ? 21 : 22.5) * dt;
+      }
+
+      this.position.x += this.velocity.x * dt;
+      this.position.y += this.velocity.y * dt;
+      this.position.z += this.velocity.z * dt;
+
+      const newTerrainY = terrain.getHeight(this.position.x, this.position.z);
+      const col = collisions.resolve(this.position, this.radius, this.height, newTerrainY);
+      this.position.copy(col.position);
+      this.hitColliderId = col.hitColliderId;
+      this.currentSurface = terrain.getSurface(this.position.x, this.position.z);
+      fb.surface = this.currentSurface;
+
+      if (this.mode !== 'CLIMBING' && this.position.y <= col.supportY + 0.06 && this.velocity.y <= 0.1) {
+        this.position.y = col.supportY;
+        this.velocity.y = 0;
+        this.grounded = true;
+        if (this.mode !== 'SLEDDING') {
+          this.mode = 'GROUNDED';
+        }
+      } else if (this.position.y > col.supportY + 0.18) {
+        this.grounded = false;
+      }
+
+      fb.speed = Math.hypot(this.velocity.x, this.velocity.z);
       return fb;
     }
 

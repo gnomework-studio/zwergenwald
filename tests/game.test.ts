@@ -1998,6 +1998,81 @@ describe('v6 Rote Flüh Peak Climbing Challenge & Companion Dwarf Gipfel-Fritzi'
   });
 });
 
+describe('Bug Fix Regressions', () => {
+  it('Bug 1: frozen player in mid-air falls and lands cleanly without sledding downhill or losing climb stamina', () => {
+    const flatTerrain = new HeightmapTerrain(80, () => 0.35, () => 'snow');
+    const collisions = new CollisionWorld(80);
+    const input = {
+      moveX: 1,
+      moveZ: -1,
+      jumpPressed: true,
+      jumpHeld: true,
+      interactPressed: false,
+      sledPressed: false,
+      lanternPressed: false,
+      alpenhornPressed: false,
+      snowballPressed: false,
+      aimHeld: true,
+      aimReleased: false,
+      pausePressed: false,
+      cameraYawDelta: 0,
+      cameraPitchDelta: 0,
+      cameraRecenterPressed: false,
+      bellKey: 0,
+      mouseNdcX: 0,
+      mouseNdcY: 0,
+      mouseAimMoved: false,
+      aimMouseDeltaX: 0,
+      aimMouseDeltaY: 0,
+    };
+
+    // 1. Start in mid-air at y = 1.70 above ground at 0.35, update with frozenInput = true for 2 seconds
+    const player = new PlayerController();
+    player.resetTo(0, 0, flatTerrain, 0);
+    player.position.y = 1.7;
+    player.velocity.set(3.0, 0, 0);
+    player.grounded = false;
+    player.mode = 'AIRBORNE';
+
+    for (let i = 0; i < 120; i++) {
+      player.update(1 / 60, input, 0, flatTerrain, collisions, true);
+    }
+    expect(player.grounded).toBe(true);
+    expect(player.mode).toBe('GROUNDED');
+    expect(player.position.y).toBeCloseTo(0.35, 3);
+    expect(Math.abs(player.velocity.x)).toBeLessThan(0.05);
+
+    // 2. Frozen player on a sled on a steep hill must not slide away downhill
+    const slopeTerrain = new HeightmapTerrain(80, (x) => x * 0.45, () => 'snow');
+    const sledPlayer = new PlayerController();
+    sledPlayer.resetTo(0, 0, slopeTerrain, 0);
+    sledPlayer.sledUnlocked = true;
+    sledPlayer.mode = 'SLEDDING';
+    sledPlayer.velocity.set(0, 0, 0);
+
+    for (let i = 0; i < 120; i++) {
+      sledPlayer.update(1 / 60, input, 0, slopeTerrain, collisions, true);
+    }
+    expect(sledPlayer.mode).toBe('SLEDDING');
+    expect(Math.abs(sledPlayer.position.x)).toBeLessThan(0.05);
+
+    // 3. Frozen climber must not lose stamina or slip down the wall
+    const climbPlayer = new PlayerController();
+    climbPlayer.resetTo(0, 0, flatTerrain, 0);
+    climbPlayer.position.y = 3.0;
+    climbPlayer.grounded = false;
+    climbPlayer.mode = 'CLIMBING';
+    climbPlayer.stamina = 2.0;
+
+    for (let i = 0; i < 120; i++) {
+      climbPlayer.update(1 / 60, input, 0, flatTerrain, collisions, true);
+    }
+    expect(climbPlayer.mode).toBe('CLIMBING');
+    expect(climbPlayer.stamina).toBe(2.0);
+    expect(climbPlayer.position.y).toBeCloseTo(3.0, 3);
+  });
+});
+
 
 
 
