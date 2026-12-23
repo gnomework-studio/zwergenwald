@@ -8,6 +8,7 @@ import type {
   DialogueLine,
   GameSettings,
   HatStyle,
+  InputSnapshot,
   SaveDataV1,
   ScarfStyle,
   ZoneId,
@@ -50,8 +51,45 @@ import type { BaddieHudState } from '../gameplay/ZoneBaddie';
 import type { CompassPoint } from '../rendering/GuidingFirefly';
 import type { PostcardFrame } from './PhotoMode';
 
+export type ResetConfirmChoice = 'cancel' | 'confirm';
+
+/**
+ * Decides whether starting a fresh save requires an in-game confirmation prompt.
+ */
+export function resolveNewGameRequest(
+  hasExistingProgress: boolean,
+): 'start_immediately' | 'ask_confirm' {
+  return hasExistingProgress ? 'ask_confirm' : 'start_immediately';
+}
+
+/**
+ * Pure navigation & confirmation reducer shared by keyboard and gamepad input
+ * for the in-game fresh-save confirmation dialog.
+ */
+export function stepResetConfirmChoice(
+  current: ResetConfirmChoice,
+  action: {
+    moveAxis?: number;
+    cancelPressed?: boolean;
+    acceptPressed?: boolean;
+  },
+): { choice: ResetConfirmChoice; outcome: 'open' | 'cancelled' | 'confirmed' } {
+  if (action.cancelPressed) {
+    return { choice: 'cancel', outcome: 'cancelled' };
+  }
+  let next = current;
+  if (action.moveAxis !== undefined && Math.abs(action.moveAxis) > 0.5) {
+    next = action.moveAxis > 0 ? 'confirm' : 'cancel';
+  }
+  if (action.acceptPressed) {
+    return { choice: next, outcome: next === 'confirm' ? 'confirmed' : 'cancelled' };
+  }
+  return { choice: next, outcome: 'open' };
+}
+
 export interface UICallbacks {
   onStartNew: () => void;
+  shouldConfirmStartNew?: () => boolean;
   onContinue: () => void;
   onTravelZone: (zone: ZoneId) => void;
   onDialogueAction: (action: string) => void;
@@ -174,6 +212,12 @@ export class GameUI {
   private hornTouchBtn!: HTMLButtonElement;
   private pauseDwarfRow!: HTMLElement;
   private pauseDwarfBtn!: HTMLButtonElement;
+  private confirmResetModal!: HTMLElement;
+  private confirmResetCancelBtn!: HTMLButtonElement;
+  private confirmResetOkBtn!: HTMLButtonElement;
+  private resetConfirmSource: 'title' | 'pause' | null = null;
+  private resetConfirmChoice: ResetConfirmChoice = 'cancel';
+  private resetConfirmAxisHeld = false;
 
   private activeLines: DialogueLine[] = [];
   private activeLineIndex = 0;
@@ -529,6 +573,20 @@ export class GameUI {
         </div>
       </div>
 
+      <!-- In-Game Confirmation Modal before erasing a save with progress -->
+      <div class="modal-backdrop ui-interactive" id="confirm-reset-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-reset-title">
+        <div class="wood-panel title-card" style="max-width:440px;">
+          <h2 id="confirm-reset-title" style="margin:0 0 8px;font-family:var(--font-display);color:var(--script-gold);">Start a Fresh Save?</h2>
+          <p style="margin:0 0 14px;line-height:1.45;opacity:0.92;">
+            This will erase your current Tannheimer Tal progress, beacons, stamps, and companions. Are you sure?
+          </p>
+          <div class="title-buttons">
+            <button class="btn-cozy gold" id="btn-confirm-reset-cancel" type="button">Keep My Save (Cancel)</button>
+            <button class="btn-cozy secondary" id="btn-confirm-reset-ok" type="button">Yes, Erase &amp; Start Fresh</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Mobile / Tablet Touch Controls -->
       <div class="touch-layer" id="touch-layer">
         <div class="joystick-zone" id="touch-stick">
@@ -622,12 +680,41 @@ export class GameUI {
     this.transitionSub = this.root.querySelector('#transition-sub')!;
     this.touchLayer = this.root.querySelector('#touch-layer')!;
     this.hornTouchBtn = this.root.querySelector('#tb-horn')!;
+    this.confirmResetModal = this.root.querySelector('#confirm-reset-modal')!;
+    this.confirmResetCancelBtn = this.root.querySelector('#btn-confirm-reset-cancel')!;
+    this.confirmResetOkBtn = this.root.querySelector('#btn-confirm-reset-ok')!;
+
+    this.confirmResetCancelBtn.addEventListener('click', () => {
+      this.closeResetConfirm(false);
+    });
+    this.confirmResetOkBtn.addEventListener('click', () => {
+      this.closeResetConfirm(true);
+    });
+    this.confirmResetCancelBtn.addEventListener('focus', () => {
+      this.resetConfirmChoice = 'cancel';
+    });
+    this.confirmResetOkBtn.addEventListener('focus', () => {
+      this.resetConfirmChoice = 'confirm';
+    });
+    this.confirmResetModal.addEventListener('keydown', (e) => {
+      if (!this.isResetConfirmOpen()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeResetConfirm(false);
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.resetConfirmChoice = 'cancel';
+        this.syncResetConfirmFocus();
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.resetConfirmChoice = 'confirm';
+        this.syncResetConfirmFocus();
+      }
+    });
 
     this.root.querySelector('#btn-new-game')!.addEventListener('click', () => {
-      this.titleModal.classList.remove('open');
-      this.isModalOpen = false;
-      this.syncOverlayState();
-      this.cb.onStartNew();
+      this.requestStartNew('title');
     });
 
     this.continueBtn.addEventListener('click', () => {
@@ -900,8 +987,7 @@ export class GameUI {
     });
 
     this.root.querySelector('#btn-restart')!.addEventListener('click', () => {
-      this.closePause();
-      this.cb.onStartNew();
+      this.requestStartNew('pause');
     });
 
     this.root.querySelector('#btn-close-trail')!.addEventListener('click', () => {
@@ -1084,6 +1170,94 @@ export class GameUI {
 
   setHasSave(hasSave: boolean): void {
     this.continueBtn.style.display = hasSave ? 'block' : 'none';
+  }
+
+  isResetConfirmOpen(): boolean {
+    return this.resetConfirmSource !== null;
+  }
+
+  private requestStartNew(source: 'title' | 'pause'): void {
+    const hasProgress = this.cb.shouldConfirmStartNew?.() ?? false;
+    if (resolveNewGameRequest(hasProgress) === 'ask_confirm') {
+      this.openResetConfirm(source);
+      return;
+    }
+    if (source === 'title') {
+      this.titleModal.classList.remove('open');
+      this.isModalOpen = false;
+      this.syncOverlayState();
+    } else {
+      this.closePause();
+    }
+    this.cb.onStartNew();
+  }
+
+  private openResetConfirm(source: 'title' | 'pause'): void {
+    this.resetConfirmSource = source;
+    this.resetConfirmChoice = 'cancel';
+    this.resetConfirmAxisHeld = false;
+    this.confirmResetModal.classList.add('open');
+    this.isModalOpen = true;
+    this.syncOverlayState();
+    this.syncResetConfirmFocus();
+  }
+
+  private syncResetConfirmFocus(): void {
+    const target =
+      this.resetConfirmChoice === 'confirm' ? this.confirmResetOkBtn : this.confirmResetCancelBtn;
+    target.focus();
+  }
+
+  private closeResetConfirm(confirmed: boolean): void {
+    const source = this.resetConfirmSource;
+    if (!source) return;
+    this.resetConfirmSource = null;
+    this.confirmResetModal.classList.remove('open');
+
+    if (confirmed) {
+      this.titleModal.classList.remove('open');
+      this.pauseModal.classList.remove('open');
+      this.isModalOpen = false;
+      this.syncOverlayState();
+      this.cb.onStartNew();
+    } else {
+      this.isModalOpen = true;
+      this.syncOverlayState();
+      const returnBtn =
+        source === 'title'
+          ? this.root.querySelector<HTMLButtonElement>('#btn-new-game')
+          : this.root.querySelector<HTMLButtonElement>('#btn-restart');
+      returnBtn?.focus();
+    }
+  }
+
+  handleConfirmModalInput(input: InputSnapshot): void {
+    if (!this.isResetConfirmOpen()) return;
+    const axis = Math.abs(input.moveX) >= Math.abs(input.moveZ) ? input.moveX : input.moveZ;
+    let moveAxis: number | undefined;
+    if (Math.abs(axis) > 0.5) {
+      if (!this.resetConfirmAxisHeld) {
+        moveAxis = axis;
+        this.resetConfirmAxisHeld = true;
+      }
+    } else {
+      this.resetConfirmAxisHeld = false;
+    }
+
+    const res = stepResetConfirmChoice(this.resetConfirmChoice, {
+      moveAxis,
+      cancelPressed: input.pausePressed || input.sledPressed,
+      acceptPressed: input.jumpPressed || input.interactPressed,
+    });
+    if (res.choice !== this.resetConfirmChoice) {
+      this.resetConfirmChoice = res.choice;
+      this.syncResetConfirmFocus();
+    }
+    if (res.outcome === 'cancelled') {
+      this.closeResetConfirm(false);
+    } else if (res.outcome === 'confirmed') {
+      this.closeResetConfirm(true);
+    }
   }
 
   setInstallAvailable(available: boolean): void {

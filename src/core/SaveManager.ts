@@ -468,3 +468,33 @@ export class SaveManager {
     }
   }
 }
+
+/**
+ * Returns true if a save contains any player progress worth confirming before erasing.
+ */
+export function hasSaveProgress(save: Readonly<SaveDataV1> | null | undefined): boolean {
+  if (!save) return false;
+  return (
+    save.playtimeSeconds > 0 ||
+    save.currentZone !== 'zwergenwald' ||
+    save.litBeacons.length > 0 ||
+    save.foundGnomes.length > 0 ||
+    save.helpedGnomes.length > 0 ||
+    save.collectedWarmthIds.length > 0 ||
+    save.stamps.length > 0 ||
+    save.scaredBaddies.length > 0 ||
+    save.trailSignThawed ||
+    save.finaleCompleted ||
+    save.gipfelbuchSigned ||
+    save.goldenSnowflakes > 0 ||
+    save.wishesCompleted > 0 ||
+    save.companions.owned.length > 0 ||
+    save.ownedDecorations.length > 0 ||
+    save.shopUnlockedCosmetics.length > 0 ||
+    save.pitonsFoundIds.length > 0 ||
+    save.roteFluehUnlocked ||
+    save.dwarfCompanionUnlocked ||
+    Object.values(save.unlockedItems).some(Boolean) ||
+    Object.keys(save.miniGameMedals).length > 0
+  );
+}

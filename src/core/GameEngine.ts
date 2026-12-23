@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { EventBus } from './EventBus';
 import { InputManager } from './InputManager';
-import { parseBackupSaveJson, SaveManager } from './SaveManager';
+import { hasSaveProgress, parseBackupSaveJson, SaveManager } from './SaveManager';
 import { SettingsManager } from './SettingsManager';
 import { FinaleDirector } from './FinaleDirector';
 import { PwaManager } from './PwaManager';
@@ -181,6 +181,8 @@ export class GameEngine {
         this.loadZone('zwergenwald', true);
         this.ui.showToast('Griaß di, Seppi! Chat with Opa Wastl by the Great Valley Tree!', 4600);
       },
+      shouldConfirmStartNew: () =>
+        this.saveManager.hasSave() && hasSaveProgress(this.quests.getState()),
       onContinue: () => {
         this.audio.unlock();
         this.activeInterior = null;
@@ -1131,11 +1133,15 @@ export class GameEngine {
         continue;
       }
 
-      if (input.pausePressed) {
-        this.ui.togglePause();
-      }
-      if (this.ui.isModalOpen && input.interactPressed) {
-        this.ui.advanceDialogueByKey();
+      if (this.ui.isResetConfirmOpen()) {
+        this.ui.handleConfirmModalInput(input);
+      } else {
+        if (input.pausePressed) {
+          this.ui.togglePause();
+        }
+        if (this.ui.isModalOpen && input.interactPressed) {
+          this.ui.advanceDialogueByKey();
+        }
       }
 
       if (this.activeZone) {

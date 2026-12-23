@@ -4,10 +4,12 @@ import { HeightmapTerrain } from '../src/world/HeightmapTerrain';
 import { CollisionWorld } from '../src/world/CollisionWorld';
 import {
   createFreshSave,
+  hasSaveProgress,
   migrateSave,
   parseBackupSaveJson,
   SaveManager,
 } from '../src/core/SaveManager';
+import { resolveNewGameRequest, stepResetConfirmChoice } from '../src/ui/GameUI';
 import { EventBus } from '../src/core/EventBus';
 import { QuestManager } from '../src/gameplay/QuestManager';
 import {
@@ -2098,6 +2100,49 @@ describe('Bug Fix Regressions', () => {
     disposeObjectTree(root);
     expect(ownedDisposed).toBe(1); // Disposed exactly once even when referenced twice
     expect(sharedDisposed).toBe(0); // Shared cached texture untouched
+  });
+
+  it('Bug 3: requires confirmation before erasing a save with progress and supports safe cancel / confirm navigation', () => {
+    const fresh = createFreshSave();
+    expect(hasSaveProgress(null)).toBe(false);
+    expect(hasSaveProgress(fresh)).toBe(false);
+    expect(resolveNewGameRequest(hasSaveProgress(fresh))).toBe('start_immediately');
+
+    const withBeacon = { ...createFreshSave(), litBeacons: ['zwergenwald' as const] };
+    expect(hasSaveProgress(withBeacon)).toBe(true);
+    expect(resolveNewGameRequest(hasSaveProgress(withBeacon))).toBe('ask_confirm');
+
+    const withPlaytime = { ...createFreshSave(), playtimeSeconds: 12 };
+    expect(hasSaveProgress(withPlaytime)).toBe(true);
+
+    const withPiton = { ...createFreshSave(), pitonsFoundIds: ['piton_rf_basecamp'] };
+    expect(hasSaveProgress(withPiton)).toBe(true);
+
+    // Safe default is 'cancel': pressing Accept immediately cancels safely
+    expect(stepResetConfirmChoice('cancel', { acceptPressed: true })).toEqual({
+      choice: 'cancel',
+      outcome: 'cancelled',
+    });
+
+    // Pressing Cancel (Escape / Gamepad B) always cancels even if 'confirm' was highlighted
+    expect(stepResetConfirmChoice('confirm', { cancelPressed: true })).toEqual({
+      choice: 'cancel',
+      outcome: 'cancelled',
+    });
+
+    // Moving right/down highlights 'confirm', then pressing Accept confirms
+    const moved = stepResetConfirmChoice('cancel', { moveAxis: 1 });
+    expect(moved).toEqual({ choice: 'confirm', outcome: 'open' });
+    expect(stepResetConfirmChoice(moved.choice, { acceptPressed: true })).toEqual({
+      choice: 'confirm',
+      outcome: 'confirmed',
+    });
+
+    // Moving left/up returns safely to 'cancel'
+    expect(stepResetConfirmChoice('confirm', { moveAxis: -1 })).toEqual({
+      choice: 'cancel',
+      outcome: 'open',
+    });
   });
 });
 
