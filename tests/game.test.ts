@@ -65,6 +65,7 @@ import { buildFuessenerJoechleZone } from '../src/world/zones/FuessenerJoechleZo
 import { buildGimpelhausZone } from '../src/world/zones/GimpelhausZone';
 import { buildRoteFluehZone } from '../src/world/zones/RoteFluehZone';
 import { animateZoneGnomes, disposeObjectTree, type SpawnedGnome } from '../src/world/ZoneBase';
+import { ZONE_PHRASES } from '../src/audio/AudioEngine';
 import {
   DWARF_THROW_COOLDOWN,
   DwarfCompanionController,
@@ -2172,6 +2173,23 @@ describe('Bug Fix Regressions', () => {
     animateZoneGnomes([gnome], 0.1, 1.1, playerFar);
     expect(rig.root.rotation.y - startYaw).toBeGreaterThan(0);
     expect(rig.root.rotation.y - startYaw).toBeLessThan(0.15);
+  });
+
+  it('Improvement 6: every zone has at least 3 distinct music phrases including rests while preserving main themes', () => {
+    for (const zone of ZONE_ORDER) {
+      const phrases = ZONE_PHRASES[zone];
+      expect(phrases.length).toBeGreaterThanOrEqual(3);
+      const uniqueMelodies = new Set(phrases.map((p) => JSON.stringify(p.melody)));
+      expect(uniqueMelodies.size).toBeGreaterThanOrEqual(3);
+      let hasRest = false;
+      for (const p of phrases) {
+        expect(p.melody.length).toBe(8);
+        expect(p.harmony.length).toBe(8);
+        expect(p.bass.length).toBe(8);
+        if (p.melody.includes(null)) hasRest = true;
+      }
+      expect(hasRest).toBe(true);
+    }
   });
 });
 

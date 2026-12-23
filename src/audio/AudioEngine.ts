@@ -1,57 +1,274 @@
 import type { GameSettings, ZoneId } from '../types';
 
-// Multi-voice Alpine Christmas motifs (MIDI note numbers) across all 5 Tannheimer Tal zones
-const ZONE_MOTIFS: Record<ZoneId, { melody: number[]; harmony: number[]; bass: number[] }> = {
-  zwergenwald: {
-    melody: [60, 64, 67, 72, 71, 67, 64, 62],
-    harmony: [64, 67, 72, 76, 74, 71, 67, 65],
-    bass: [48, 48, 55, 55, 53, 53, 55, 50],
-  },
-  haldensee: {
-    melody: [62, 66, 69, 74, 73, 69, 66, 64],
-    harmony: [66, 69, 74, 78, 76, 73, 69, 66],
-    bass: [50, 50, 57, 57, 55, 55, 57, 52],
-  },
-  tannheim: {
-    melody: [67, 69, 67, 64, 67, 69, 67, 64],
-    harmony: [71, 72, 71, 67, 71, 72, 71, 67],
-    bass: [48, 48, 52, 48, 55, 55, 53, 48],
-  },
-  vilsalpsee: {
-    melody: [57, 60, 64, 69, 67, 64, 60, 59],
-    harmony: [60, 64, 69, 72, 71, 67, 64, 62],
-    bass: [45, 45, 48, 48, 50, 50, 52, 45],
-  },
-  neunerkoepfle: {
-    melody: [65, 69, 72, 77, 76, 72, 69, 67],
-    harmony: [69, 72, 77, 81, 79, 76, 72, 70],
-    bass: [53, 53, 48, 48, 50, 50, 55, 48],
-  },
-  graen_alm: {
-    melody: [62, 67, 71, 74, 71, 69, 67, 64],
-    harmony: [67, 71, 74, 79, 74, 72, 71, 67],
-    bass: [55, 55, 50, 50, 52, 52, 55, 50],
-  },
-  schattwald: {
-    melody: [64, 67, 72, 76, 74, 72, 69, 67],
-    harmony: [67, 72, 76, 79, 77, 76, 72, 71],
-    bass: [48, 48, 55, 55, 53, 53, 52, 48],
-  },
-  fuessener_joechle: {
-    melody: [66, 69, 73, 78, 76, 73, 71, 69],
-    harmony: [69, 73, 78, 81, 78, 76, 73, 71],
-    bass: [50, 50, 57, 57, 54, 54, 57, 50],
-  },
-  gimpelhaus: {
-    melody: [60, 67, 71, 76, 74, 71, 67, 64],
-    harmony: [64, 71, 76, 79, 78, 74, 71, 67],
-    bass: [48, 48, 52, 52, 55, 55, 50, 48],
-  },
-  rote_flueh: {
-    melody: [62, 69, 74, 76, 74, 71, 69, 66],
-    harmony: [66, 74, 78, 81, 78, 74, 71, 69],
-    bass: [50, 50, 55, 55, 57, 57, 50, 45],
-  },
+export interface ZonePhrase {
+  melody: Array<number | null>;
+  harmony: Array<number | null>;
+  bass: Array<number | null>;
+}
+
+// Multi-voice Alpine Christmas themes across all 10 Tannheimer Tal zones.
+// Phrase 0 preserves each zone's signature main theme; phrases 1–3 add answering motifs & breathing rests.
+export const ZONE_PHRASES: Record<ZoneId, ZonePhrase[]> = {
+  zwergenwald: [
+    // Main Theme (C major)
+    {
+      melody: [60, 64, 67, 72, 71, 67, 64, 62],
+      harmony: [64, 67, 72, 76, 74, 71, 67, 65],
+      bass: [48, 48, 55, 55, 53, 53, 55, 50],
+    },
+    // Variation B: Gentle spruce echo with breathing rests
+    {
+      melody: [64, 67, 69, null, 67, 64, 62, null],
+      harmony: [67, 72, 72, null, 71, 67, 65, null],
+      bass: [48, 48, 53, 53, 55, 55, 50, 55],
+    },
+    // Variation C: Starlight lift
+    {
+      melody: [67, 72, 74, 76, null, 74, 72, 71],
+      harmony: [72, 76, 77, 79, null, 77, 76, 74],
+      bass: [53, 53, 55, 55, 57, 57, 55, 55],
+    },
+    // Variation D: Warm hearth cadence back to home
+    {
+      melody: [69, 67, 64, 62, 64, null, 60, null],
+      harmony: [72, 71, 67, 65, 67, null, 64, null],
+      bass: [53, 53, 55, 55, 48, 48, 48, 55],
+    },
+  ],
+  haldensee: [
+    // Main Theme (D major)
+    {
+      melody: [62, 66, 69, 74, 73, 69, 66, 64],
+      harmony: [66, 69, 74, 78, 76, 73, 69, 66],
+      bass: [50, 50, 57, 57, 55, 55, 57, 52],
+    },
+    // Variation B: Shimmering frozen-lake waltz with rests
+    {
+      melody: [66, 69, 71, null, 69, 66, 64, null],
+      harmony: [69, 74, 74, null, 73, 69, 67, null],
+      bass: [50, 50, 55, 55, 57, 57, 52, 57],
+    },
+    // Variation C: Crisp skate glide
+    {
+      melody: [69, 74, 76, 78, null, 76, 74, 73],
+      harmony: [74, 78, 79, 81, null, 79, 78, 76],
+      bass: [55, 55, 57, 57, 59, 59, 57, 57],
+    },
+    // Variation D: Quiet ice-bell cadence
+    {
+      melody: [71, 69, 66, 64, 66, null, 62, null],
+      harmony: [74, 73, 69, 67, 69, null, 66, null],
+      bass: [55, 55, 57, 57, 50, 50, 50, 57],
+    },
+  ],
+  tannheim: [
+    // Main Theme (C major village carol)
+    {
+      melody: [67, 69, 67, 64, 67, 69, 67, 64],
+      harmony: [71, 72, 71, 67, 71, 72, 71, 67],
+      bass: [48, 48, 52, 48, 55, 55, 53, 48],
+    },
+    // Variation B: Bakery bell refrain with rests
+    {
+      melody: [72, 71, 69, null, 67, 64, 62, null],
+      harmony: [76, 74, 72, null, 71, 67, 65, null],
+      bass: [48, 48, 53, 53, 55, 55, 50, 55],
+    },
+    // Variation C: Chapel steeple chime
+    {
+      melody: [64, 67, 72, 74, null, 72, 69, 67],
+      harmony: [67, 72, 76, 77, null, 76, 72, 71],
+      bass: [48, 48, 53, 53, 55, 55, 52, 48],
+    },
+    // Variation D: Cozy lantern close
+    {
+      melody: [69, 67, 65, 64, 62, null, 60, null],
+      harmony: [72, 71, 69, 67, 65, null, 64, null],
+      bass: [53, 53, 55, 55, 48, 48, 48, 55],
+    },
+  ],
+  vilsalpsee: [
+    // Main Theme (A minor serene lake)
+    {
+      melody: [57, 60, 64, 69, 67, 64, 60, 59],
+      harmony: [60, 64, 69, 72, 71, 67, 64, 62],
+      bass: [45, 45, 48, 48, 50, 50, 52, 45],
+    },
+    // Variation B: Still pine reflection with rests
+    {
+      melody: [60, 64, 67, null, 64, 62, 60, null],
+      harmony: [64, 67, 71, null, 67, 65, 64, null],
+      bass: [48, 48, 52, 52, 50, 50, 45, 48],
+    },
+    // Variation C: Starry water ripple
+    {
+      melody: [64, 69, 71, 72, null, 71, 69, 67],
+      harmony: [69, 72, 74, 76, null, 74, 72, 71],
+      bass: [50, 50, 52, 52, 48, 48, 52, 52],
+    },
+    // Variation D: Gentle twilight resolve
+    {
+      melody: [64, 62, 60, 59, 60, null, 57, null],
+      harmony: [67, 65, 64, 62, 64, null, 60, null],
+      bass: [50, 50, 52, 52, 45, 45, 45, 52],
+    },
+  ],
+  neunerkoepfle: [
+    // Main Theme (F major panoramic peak)
+    {
+      melody: [65, 69, 72, 77, 76, 72, 69, 67],
+      harmony: [69, 72, 77, 81, 79, 76, 72, 70],
+      bass: [53, 53, 48, 48, 50, 50, 55, 48],
+    },
+    // Variation B: Gondola breeze with rests
+    {
+      melody: [69, 72, 74, null, 72, 69, 67, null],
+      harmony: [72, 77, 77, null, 76, 72, 70, null],
+      bass: [53, 53, 58, 58, 55, 55, 48, 55],
+    },
+    // Variation C: Above-the-clouds soar
+    {
+      melody: [72, 77, 79, 81, null, 79, 77, 76],
+      harmony: [77, 81, 82, 84, null, 82, 81, 79],
+      bass: [58, 58, 53, 53, 55, 55, 48, 48],
+    },
+    // Variation D: Summit sunset rest
+    {
+      melody: [74, 72, 69, 67, 69, null, 65, null],
+      harmony: [77, 76, 72, 70, 72, null, 69, null],
+      bass: [58, 58, 48, 48, 53, 53, 53, 48],
+    },
+  ],
+  graen_alm: [
+    // Main Theme (G major alpine meadow)
+    {
+      melody: [62, 67, 71, 74, 71, 69, 67, 64],
+      harmony: [67, 71, 74, 79, 74, 72, 71, 67],
+      bass: [55, 55, 50, 50, 52, 52, 55, 50],
+    },
+    // Variation B: Pastoral cowbell sway with rests
+    {
+      melody: [67, 69, 71, null, 69, 67, 64, null],
+      harmony: [71, 72, 74, null, 72, 71, 67, null],
+      bass: [55, 55, 48, 48, 50, 50, 55, 50],
+    },
+    // Variation C: Sunny hayloft dance
+    {
+      melody: [71, 74, 76, 79, null, 76, 74, 71],
+      harmony: [74, 79, 79, 83, null, 79, 78, 74],
+      bass: [48, 48, 50, 50, 52, 52, 50, 50],
+    },
+    // Variation D: Sennerei hearth resolve
+    {
+      melody: [69, 67, 66, 64, 67, null, 62, null],
+      harmony: [72, 71, 69, 67, 71, null, 67, null],
+      bass: [48, 48, 50, 50, 55, 55, 55, 50],
+    },
+  ],
+  schattwald: [
+    // Main Theme (C major toymaker music-box)
+    {
+      melody: [64, 67, 72, 76, 74, 72, 69, 67],
+      harmony: [67, 72, 76, 79, 77, 76, 72, 71],
+      bass: [48, 48, 55, 55, 53, 53, 52, 48],
+    },
+    // Variation B: Wooden bridge clockwork with rests
+    {
+      melody: [67, 72, 74, null, 72, 69, 67, null],
+      harmony: [72, 76, 77, null, 76, 72, 71, null],
+      bass: [48, 48, 53, 53, 55, 55, 48, 55],
+    },
+    // Variation C: Toyshop celesta sparkle
+    {
+      melody: [72, 76, 79, 76, null, 74, 72, 71],
+      harmony: [76, 79, 84, 79, null, 77, 76, 74],
+      bass: [53, 53, 48, 48, 50, 50, 55, 55],
+    },
+    // Variation D: Winding-down music-box close
+    {
+      melody: [69, 67, 64, 62, 64, null, 60, null],
+      harmony: [72, 71, 67, 65, 67, null, 64, null],
+      bass: [53, 53, 55, 55, 48, 48, 48, 55],
+    },
+  ],
+  fuessener_joechle: [
+    // Main Theme (D major / B minor crystal cavern)
+    {
+      melody: [66, 69, 73, 78, 76, 73, 71, 69],
+      harmony: [69, 73, 78, 81, 78, 76, 73, 71],
+      bass: [50, 50, 57, 57, 54, 54, 57, 50],
+    },
+    // Variation B: Icicle echo with spacious rests
+    {
+      melody: [69, 73, 74, null, 73, 71, 69, null],
+      harmony: [73, 76, 78, null, 76, 74, 73, null],
+      bass: [50, 50, 55, 55, 57, 57, 54, 57],
+    },
+    // Variation C: Crystal arch resonance
+    {
+      melody: [73, 78, 81, 78, null, 76, 74, 73],
+      harmony: [78, 81, 85, 81, null, 79, 78, 76],
+      bass: [54, 54, 50, 50, 55, 55, 57, 57],
+    },
+    // Variation D: Quiet ridge shimmer
+    {
+      melody: [71, 69, 66, 64, 66, null, 62, null],
+      harmony: [74, 73, 69, 67, 69, null, 66, null],
+      bass: [55, 55, 57, 57, 50, 50, 50, 57],
+    },
+  ],
+  gimpelhaus: [
+    // Main Theme (C major starlight observatory)
+    {
+      melody: [60, 67, 71, 76, 74, 71, 67, 64],
+      harmony: [64, 71, 76, 79, 78, 74, 71, 67],
+      bass: [48, 48, 52, 52, 55, 55, 50, 48],
+    },
+    // Variation B: Constellation twinkle with rests
+    {
+      melody: [67, 71, 74, null, 71, 67, 64, null],
+      harmony: [71, 76, 79, null, 74, 71, 67, null],
+      bass: [48, 48, 55, 55, 52, 52, 50, 55],
+    },
+    // Variation C: Aurora sky-bridge swell
+    {
+      melody: [71, 76, 79, 83, null, 79, 76, 74],
+      harmony: [76, 79, 83, 86, null, 83, 79, 78],
+      bass: [52, 52, 55, 55, 57, 57, 55, 55],
+    },
+    // Variation D: Peaceful hut firelight close
+    {
+      melody: [71, 67, 64, 62, 64, null, 60, null],
+      harmony: [74, 71, 67, 65, 67, null, 64, null],
+      bass: [55, 55, 50, 50, 48, 48, 48, 55],
+    },
+  ],
+  rote_flueh: [
+    // Main Theme (D major noble alpine summit)
+    {
+      melody: [62, 69, 74, 76, 74, 71, 69, 66],
+      harmony: [66, 74, 78, 81, 78, 74, 71, 69],
+      bass: [50, 50, 55, 55, 57, 57, 50, 45],
+    },
+    // Variation B: Mountain horn call with crisp rests
+    {
+      melody: [69, 74, 78, null, 76, 74, 71, null],
+      harmony: [74, 78, 81, null, 79, 78, 74, null],
+      bass: [50, 50, 55, 55, 57, 57, 50, 57],
+    },
+    // Variation C: Summit cross triumph
+    {
+      melody: [74, 78, 81, 83, null, 81, 78, 76],
+      harmony: [78, 81, 86, 86, null, 85, 81, 79],
+      bass: [55, 55, 50, 50, 57, 57, 57, 45],
+    },
+    // Variation D: Alpenglow descent cadence
+    {
+      melody: [74, 71, 69, 66, 69, null, 62, null],
+      harmony: [78, 74, 73, 69, 73, null, 66, null],
+      bass: [55, 55, 57, 57, 50, 50, 50, 45],
+    },
+  ],
 };
 
 // Distinct character dialogue voice pitch profiles (Hz)
@@ -102,7 +319,9 @@ export class AudioEngine {
 
   private currentZone: ZoneId = 'zwergenwald';
   private litLayerCount = 0;
+  private phraseIdx = 0;
   private stepIdx = 0;
+  private nextNoteTime = 0;
   private musicTimer: number | null = null;
   private externalBuffers = new Map<string, AudioBuffer>();
   private settings: GameSettings;
@@ -160,7 +379,11 @@ export class AudioEngine {
   }
 
   setZoneAndProgress(zone: ZoneId, litBeacons: number): void {
-    this.currentZone = zone;
+    if (zone !== this.currentZone) {
+      this.currentZone = zone;
+      this.phraseIdx = 0;
+      this.stepIdx = 0;
+    }
     this.litLayerCount = litBeacons;
   }
 
@@ -192,26 +415,55 @@ export class AudioEngine {
 
   private startSequencer(): void {
     if (this.musicTimer !== null || typeof window === 'undefined') return;
+    const stepDurationSec = 0.64;
+    const lookaheadSec = 0.18;
+    const pollIntervalMs = 50;
+
+    this.nextNoteTime = this.ctx ? this.ctx.currentTime + 0.05 : 0;
     this.musicTimer = window.setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running' || !this.musicGain) return;
-      const motif = ZONE_MOTIFS[this.currentZone];
-      const i = this.stepIdx % motif.melody.length;
-      this.stepIdx++;
-
-      // Voice 1: Warm plucked Alpine harp melody
-      this.playMusicTone(midiToHz(motif.melody[i]), 0.22, 1.45, 'triangle');
-
-      // Voice 2 (always gently present, richer with beacons): Shimmering celesta harmony
-      if (i % 2 === 0 || this.litLayerCount >= 1) {
-        this.playMusicTone(midiToHz(motif.harmony[i]), 0.095, 1.05, 'sine', 0.05);
+      // Recover cleanly without a note burst if the tab was paused/backgrounded
+      if (this.nextNoteTime < this.ctx.currentTime - 0.5) {
+        this.nextNoteTime = this.ctx.currentTime + 0.05;
       }
-
-      // Voice 3 (swells warmly as beacons light): Cozy bass choir/organ pad on beats 0 & 4
-      if (i % 4 === 0) {
-        const padVol = 0.1 + Math.min(0.1, this.litLayerCount * 0.025);
-        this.playMusicTone(midiToHz(motif.bass[i]), padVol, 2.5, 'sine');
+      while (this.nextNoteTime < this.ctx.currentTime + lookaheadSec) {
+        this.scheduleMusicStep(this.nextNoteTime);
+        this.nextNoteTime += stepDurationSec;
       }
-    }, 640);
+    }, pollIntervalMs);
+  }
+
+  private scheduleMusicStep(startTime: number): void {
+    const phrases = ZONE_PHRASES[this.currentZone];
+    const phrase = phrases[this.phraseIdx % phrases.length];
+    const i = this.stepIdx % phrase.melody.length;
+
+    const melNote = phrase.melody[i];
+    const harmNote = phrase.harmony[i];
+    const bassNote = phrase.bass[i];
+
+    // Voice 1: Warm plucked Alpine harp melody (honors rests when null)
+    if (melNote !== null) {
+      this.playMusicTone(midiToHz(melNote), 0.22, 1.45, 'triangle', startTime);
+    }
+
+    // Voice 2 (always gently present, richer with beacons): Shimmering celesta harmony
+    if (harmNote !== null && (i % 2 === 0 || this.litLayerCount >= 1)) {
+      this.playMusicTone(midiToHz(harmNote), 0.095, 1.05, 'sine', startTime + 0.05);
+    }
+
+    // Voice 3 (swells warmly as beacons light): Cozy bass choir/organ pad on beats 0 & 4
+    if (bassNote !== null && i % 4 === 0) {
+      const padVol = 0.1 + Math.min(0.1, this.litLayerCount * 0.025);
+      this.playMusicTone(midiToHz(bassNote), padVol, 2.5, 'sine', startTime);
+    }
+
+    // Advance step & cycle smoothly across the zone's multi-phrase variations
+    this.stepIdx += 1;
+    if (this.stepIdx >= phrase.melody.length) {
+      this.stepIdx = 0;
+      this.phraseIdx = (this.phraseIdx + 1) % phrases.length;
+    }
   }
 
   private playMusicTone(
@@ -219,10 +471,10 @@ export class AudioEngine {
     vol: number,
     dur: number,
     type: OscillatorType,
-    delay = 0,
+    startTime: number,
   ): void {
     if (!this.ctx || !this.musicGain) return;
-    const now = this.ctx.currentTime + delay;
+    const now = Math.max(this.ctx.currentTime, startTime);
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
     osc.type = type;
