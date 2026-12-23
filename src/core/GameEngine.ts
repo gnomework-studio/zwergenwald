@@ -16,7 +16,7 @@ import { GuidingFirefly } from '../rendering/GuidingFirefly';
 import { OcclusionFadeSystem } from '../rendering/OcclusionFadeSystem';
 import { AssetRegistry } from '../assets/builders/WorldMeshes';
 import { createGnomeRig, type GnomeRig } from '../assets/builders/GnomeMesh';
-import { PlayerController } from '../gameplay/PlayerController';
+import { lerpAngle, PlayerController } from '../gameplay/PlayerController';
 import { QuestManager } from '../gameplay/QuestManager';
 import { SnowballSystem } from '../gameplay/SnowballSystem';
 import { AlpenhornSystem } from '../gameplay/AlpenhornSystem';
@@ -106,6 +106,9 @@ export class GameEngine {
   private photoPitch = 0.32;
   private photoDist = 7.5;
   private readonly tmpNormal = new THREE.Vector3();
+  private readonly prevPlayerPos = new THREE.Vector3();
+  private readonly renderPlayerPos = new THREE.Vector3();
+  private prevPlayerYaw = 0;
   private readonly tapRaycaster = new THREE.Raycaster();
   private readonly tapNdc = new THREE.Vector2();
 
@@ -942,11 +945,20 @@ export class GameEngine {
       this.occlusionFade.attachToZone(this.activeZone.root);
       this.scene.add(this.activeZone.root);
       this.player.resetTo(0, 2.8, this.activeZone.terrain, Math.PI);
-      this.playerRig.root.position.copy(this.player.position);
+      this.resetPlayerRenderSnapshot();
       this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
       this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
       this.cameraRig.snapBehind(this.player.position, this.player.yaw);
     });
+  }
+
+  private resetPlayerRenderSnapshot(): void {
+    this.prevPlayerPos.copy(this.player.position);
+    this.renderPlayerPos.copy(this.player.position);
+    this.prevPlayerYaw = this.player.yaw;
+    this.accumulator = 0;
+    this.playerRig.root.position.copy(this.player.position);
+    this.playerRig.root.rotation.y = this.player.yaw;
   }
 
   private async exitInterior(): Promise<void> {
@@ -1072,7 +1084,7 @@ export class GameEngine {
     const spawn = customSpawn ?? meta.spawn;
     this.player.resetTo(spawn[0], spawn[1], this.activeZone.terrain, Math.PI);
     this.wasGrounded = true;
-    this.playerRig.root.position.copy(this.player.position);
+    this.resetPlayerRenderSnapshot();
     this.companionCtrl.syncRig(this.quests.companions, this.quests.getState().equippedScarf);
     this.companionCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
     this.dwarfCtrl.snapNearPlayer(this.player, this.activeZone.terrain);
@@ -1145,6 +1157,9 @@ export class GameEngine {
       }
 
       if (this.activeZone) {
+        this.prevPlayerPos.copy(this.player.position);
+        this.prevPlayerYaw = this.player.yaw;
+
         const aimingFreeze = !this.ui.isModalOpen && !this.bellMiniGameActive && input.aimHeld;
         const wasLitBefore = this.player.lanternLit;
         const fb = this.player.update(
@@ -1410,9 +1425,13 @@ export class GameEngine {
           },
         );
 
-        // Sync Seppi's 3D rig + smooth terrain-slope sled tilt!
-        this.playerRig.root.position.copy(this.player.position);
-        this.playerRig.root.rotation.y = this.player.yaw;
+        // Snap previous pose on large teleports (e.g. Rote Flüh checkpoint scarf-glide rescue) so Seppi never streaks
+        if (this.prevPlayerPos.distanceToSquared(this.player.position) > 9.0) {
+          this.prevPlayerPos.copy(this.player.position);
+          this.prevPlayerYaw = this.player.yaw;
+        }
+
+        // Smooth terrain-slope sled tilt + rig animation (position & yaw interpolated below for high-Hz displays)
         if (this.player.mode === 'SLEDDING' && this.player.grounded) {
           this.activeZone.terrain.getNormal(
             this.player.position.x,
@@ -1453,6 +1472,12 @@ export class GameEngine {
         );
       }
     }
+
+    // Smooth visual player position & yaw for >60Hz displays using leftover fixed-step fraction
+    const renderAlpha = THREE.MathUtils.clamp(this.accumulator / fixedDt, 0, 1);
+    this.renderPlayerPos.lerpVectors(this.prevPlayerPos, this.player.position, renderAlpha);
+    this.playerRig.root.position.copy(this.renderPlayerPos);
+    this.playerRig.root.rotation.y = lerpAngle(this.prevPlayerYaw, this.player.yaw, renderAlpha);
 
     this.atmosphere.update(frameDt, this.player.position, this.elapsed);
     this.firefly.update(frameDt, this.elapsed);
@@ -1506,7 +1531,7 @@ export class GameEngine {
     }
 
     this.occlusionFade.setEnabled(!this.photoModeActive && !this.finale.active);
-    this.occlusionFade.update(this.cameraRig.camera.position, this.player.position);
+    this.occlusionFade.update(this.cameraRig.camera.position, this.renderPlayerPos);
 
     if (this.bloomEnabled) {
       this.composer.render();
