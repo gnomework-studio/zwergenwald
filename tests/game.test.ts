@@ -64,7 +64,7 @@ import { createGnomeRig } from '../src/assets/builders/GnomeMesh';
 import { buildFuessenerJoechleZone } from '../src/world/zones/FuessenerJoechleZone';
 import { buildGimpelhausZone } from '../src/world/zones/GimpelhausZone';
 import { buildRoteFluehZone } from '../src/world/zones/RoteFluehZone';
-import { disposeObjectTree } from '../src/world/ZoneBase';
+import { animateZoneGnomes, disposeObjectTree, type SpawnedGnome } from '../src/world/ZoneBase';
 import {
   DWARF_THROW_COOLDOWN,
   DwarfCompanionController,
@@ -2143,6 +2143,35 @@ describe('Bug Fix Regressions', () => {
       choice: 'cancel',
       outcome: 'open',
     });
+  });
+
+  it('Bug 4: animateZoneGnomes rotates via shortest arc across +-PI when facing player and returning to baseYaw', () => {
+    const rig = createGnomeRig();
+    const emote = new THREE.Sprite(new THREE.SpriteMaterial());
+    const gnome: SpawnedGnome = {
+      id: 'test_gnome',
+      name: 'Test Gnome',
+      rig,
+      position: new THREE.Vector3(0, 0, 0),
+      baseYaw: -(Math.PI - 0.1), // -174.3 deg
+      emote,
+    };
+
+    // Start at +174.3 deg; player is at (-0.2, 0, -2) -> targetYaw ≈ -3.04 rad (-174.3 deg), only ~0.2 rad away across +PI!
+    rig.root.rotation.y = Math.PI - 0.1;
+    const playerNear = new THREE.Vector3(-0.2, 0, -2.0);
+    const startYaw = rig.root.rotation.y;
+    animateZoneGnomes([gnome], 0.1, 1.0, playerNear);
+    // Should step slightly PAST +PI (positive direction, small step < 0.25 rad), NOT spin ~-3 rad backward toward 0!
+    expect(rig.root.rotation.y - startYaw).toBeGreaterThan(0);
+    expect(rig.root.rotation.y - startYaw).toBeLessThan(0.25);
+
+    // Same check for the far branch (>= 7m) returning to baseYaw across the +-PI seam
+    rig.root.rotation.y = Math.PI - 0.1;
+    const playerFar = new THREE.Vector3(0, 0, 20);
+    animateZoneGnomes([gnome], 0.1, 1.1, playerFar);
+    expect(rig.root.rotation.y - startYaw).toBeGreaterThan(0);
+    expect(rig.root.rotation.y - startYaw).toBeLessThan(0.15);
   });
 });
 

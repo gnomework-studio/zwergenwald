@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { AssetRegistry } from '../assets/builders/WorldMeshes';
 import type { QuestManager } from '../gameplay/QuestManager';
-import type { PlayerController } from '../gameplay/PlayerController';
+import { lerpAngle, type PlayerController } from '../gameplay/PlayerController';
 import type { ParticleSystem, SnowTrailSystem } from '../rendering/SnowTrailSystem';
 import type { SnowballSystem } from '../gameplay/SnowballSystem';
 import type { ZoneBaddie } from '../gameplay/ZoneBaddie';
@@ -128,9 +128,9 @@ export function animateZoneGnomes(
     const dist = g.position.distanceTo(playerPos);
     if (dist < 7) {
       const targetYaw = Math.atan2(playerPos.x - g.position.x, playerPos.z - g.position.z);
-      g.rig.root.rotation.y += (targetYaw - g.rig.root.rotation.y) * Math.min(1, dt * 5);
+      g.rig.root.rotation.y = lerpAngle(g.rig.root.rotation.y, targetYaw, Math.min(1, dt * 5));
     } else {
-      g.rig.root.rotation.y += (g.baseYaw - g.rig.root.rotation.y) * Math.min(1, dt * 2);
+      g.rig.root.rotation.y = lerpAngle(g.rig.root.rotation.y, g.baseYaw, Math.min(1, dt * 2));
     }
   }
 }
