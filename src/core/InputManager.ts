@@ -1,5 +1,38 @@
 import type { InputSnapshot } from '../types';
 
+export interface FocusElementLike {
+  tagName?: string;
+  getAttribute?: (name: string) => string | null;
+  isContentEditable?: boolean;
+}
+
+const TEXT_INPUT_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const INTERACTIVE_UI_TAGS = new Set(['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'A']);
+
+export function isUiControlFocused(el?: FocusElementLike | null): boolean {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName?.toUpperCase();
+  if (tag && INTERACTIVE_UI_TAGS.has(tag)) return true;
+  return el.getAttribute?.('role') === 'button';
+}
+
+export function shouldPreventDefaultForKey(
+  code: string,
+  activeEl?: FocusElementLike | null,
+): boolean {
+  if (code === 'Space') {
+    return !isUiControlFocused(activeEl);
+  }
+  if (code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight') {
+    if (!activeEl) return true;
+    if (activeEl.isContentEditable) return false;
+    const tag = activeEl.tagName?.toUpperCase();
+    return !(tag && TEXT_INPUT_TAGS.has(tag));
+  }
+  return false;
+}
+
 export class InputManager {
   private keys = new Set<string>();
   private queuedPresses = new Set<string>();
@@ -31,11 +64,19 @@ export class InputManager {
 
   constructor() {
     this.boundKeyDown = (e: KeyboardEvent) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+      const activeEl =
+        typeof document !== 'undefined' ? (document.activeElement as FocusElementLike | null) : null;
+      if (shouldPreventDefaultForKey(e.code, activeEl)) {
         e.preventDefault();
       }
+      // When a menu button or text field has focus, let the DOM handle Enter/Space natively
+      // so one key press never triggers both a button click and a gameplay/modal action.
+      const suppressUiActivationKey =
+        (e.code === 'Space' || e.code === 'Enter') && isUiControlFocused(activeEl);
       if (!this.keys.has(e.code)) {
-        this.queuedPresses.add(e.code);
+        if (!suppressUiActivationKey) {
+          this.queuedPresses.add(e.code);
+        }
         if (e.code === 'Digit1') this.bellKeyQueued = 1;
         if (e.code === 'Digit2') this.bellKeyQueued = 2;
         if (e.code === 'Digit3') this.bellKeyQueued = 3;
@@ -140,6 +181,36 @@ export class InputManager {
 
   triggerCameraRecenter(): void {
     this.queuedPresses.add('Touch:recenter');
+  }
+
+  clearQueuedPresses(): void {
+    this.queuedPresses.clear();
+  }
+
+  /** Returns true while any accept or cancel key/gamepad button is currently held down. */
+  isConfirmActionHeld(): boolean {
+    if (
+      this.keys.has('Enter') ||
+      this.keys.has('Space') ||
+      this.keys.has('KeyE') ||
+      this.keys.has('Escape') ||
+      this.keys.has('KeyM')
+    ) {
+      return true;
+    }
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = pads[0];
+    if (gp) {
+      if (
+        Boolean(gp.buttons[0]?.pressed) ||
+        Boolean(gp.buttons[1]?.pressed) ||
+        Boolean(gp.buttons[2]?.pressed) ||
+        Boolean(gp.buttons[9]?.pressed)
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   sample(): InputSnapshot {

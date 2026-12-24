@@ -87,6 +87,19 @@ export function stepResetConfirmChoice(
   return { choice: next, outcome: 'open' };
 }
 
+/**
+ * Keeps accept/cancel inputs gated after opening a confirmation dialog until
+ * every opening key/button has been released.
+ */
+export function updateConfirmReleaseGate(
+  waitingRelease: boolean,
+  anyActionHeld: boolean,
+  anyActionPressed: boolean,
+): boolean {
+  if (!waitingRelease) return false;
+  return anyActionHeld || anyActionPressed;
+}
+
 export interface UICallbacks {
   onStartNew: () => void;
   shouldConfirmStartNew?: () => boolean;
@@ -218,6 +231,7 @@ export class GameUI {
   private resetConfirmSource: 'title' | 'pause' | null = null;
   private resetConfirmChoice: ResetConfirmChoice = 'cancel';
   private resetConfirmAxisHeld = false;
+  private resetConfirmWaitingRelease = false;
 
   private activeLines: DialogueLine[] = [];
   private activeLineIndex = 0;
@@ -698,6 +712,10 @@ export class GameUI {
     });
     this.confirmResetModal.addEventListener('keydown', (e) => {
       if (!this.isResetConfirmOpen()) return;
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -1196,6 +1214,8 @@ export class GameUI {
     this.resetConfirmSource = source;
     this.resetConfirmChoice = 'cancel';
     this.resetConfirmAxisHeld = false;
+    this.resetConfirmWaitingRelease = true;
+    this.input.clearQueuedPresses();
     this.confirmResetModal.classList.add('open');
     this.isModalOpen = true;
     this.syncOverlayState();
@@ -1212,6 +1232,8 @@ export class GameUI {
     const source = this.resetConfirmSource;
     if (!source) return;
     this.resetConfirmSource = null;
+    this.resetConfirmWaitingRelease = false;
+    this.input.clearQueuedPresses();
     this.confirmResetModal.classList.remove('open');
 
     if (confirmed) {
@@ -1233,6 +1255,17 @@ export class GameUI {
 
   handleConfirmModalInput(input: InputSnapshot): void {
     if (!this.isResetConfirmOpen()) return;
+    const anyActionPressed =
+      input.pausePressed || input.sledPressed || input.jumpPressed || input.interactPressed;
+    if (this.resetConfirmWaitingRelease) {
+      this.resetConfirmWaitingRelease = updateConfirmReleaseGate(
+        true,
+        this.input.isConfirmActionHeld(),
+        anyActionPressed,
+      );
+      return;
+    }
+
     const axis = Math.abs(input.moveX) >= Math.abs(input.moveZ) ? input.moveX : input.moveZ;
     let moveAxis: number | undefined;
     if (Math.abs(axis) > 0.5) {

@@ -9,7 +9,12 @@ import {
   parseBackupSaveJson,
   SaveManager,
 } from '../src/core/SaveManager';
-import { resolveNewGameRequest, stepResetConfirmChoice } from '../src/ui/GameUI';
+import {
+  resolveNewGameRequest,
+  stepResetConfirmChoice,
+  updateConfirmReleaseGate,
+} from '../src/ui/GameUI';
+import { isUiControlFocused, shouldPreventDefaultForKey } from '../src/core/InputManager';
 import { EventBus } from '../src/core/EventBus';
 import { QuestManager } from '../src/gameplay/QuestManager';
 import {
@@ -2349,6 +2354,27 @@ describe('Bug Fix Regressions', () => {
     }
     expect(sledder.position.distanceTo(startSledPos)).toBeLessThan(0.1);
     expect(sledder.mode).toBe('SLEDDING');
+  });
+
+  it('Follow-up 3: skips preventDefault for Space on focused buttons/inputs and gates confirm dialog until release', () => {
+    // Space preventDefault is active on canvas/body, skipped on buttons & text fields
+    expect(shouldPreventDefaultForKey('Space', null)).toBe(true);
+    expect(shouldPreventDefaultForKey('Space', { tagName: 'CANVAS' })).toBe(true);
+    expect(shouldPreventDefaultForKey('Space', { tagName: 'BUTTON' })).toBe(false);
+    expect(shouldPreventDefaultForKey('Space', { tagName: 'INPUT' })).toBe(false);
+    expect(shouldPreventDefaultForKey('Space', { tagName: 'TEXTAREA' })).toBe(false);
+    expect(shouldPreventDefaultForKey('Space', { tagName: 'DIV', getAttribute: () => 'button' })).toBe(false);
+    expect(shouldPreventDefaultForKey('ArrowRight', { tagName: 'INPUT' })).toBe(false);
+    expect(shouldPreventDefaultForKey('ArrowRight', { tagName: 'BUTTON' })).toBe(true);
+    expect(isUiControlFocused({ tagName: 'BUTTON' })).toBe(true);
+    expect(isUiControlFocused({ tagName: 'CANVAS' })).toBe(false);
+
+    // Release gate stays latched while opening Enter/Space/gamepad button is still held or queued
+    expect(updateConfirmReleaseGate(true, true, false)).toBe(true);
+    expect(updateConfirmReleaseGate(true, false, true)).toBe(true);
+    // Unlocks only once all accept/cancel keys & buttons are released
+    expect(updateConfirmReleaseGate(true, false, false)).toBe(false);
+    expect(updateConfirmReleaseGate(false, true, true)).toBe(false);
   });
 });
 
