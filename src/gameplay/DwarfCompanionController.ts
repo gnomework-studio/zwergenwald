@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createGnomeRig, type GnomeRig } from '../assets/builders/GnomeMesh';
 import type { HeightmapTerrain } from '../world/HeightmapTerrain';
-import type { PlayerController, PlayerMode } from './PlayerController';
+import { lerpAngle, type PlayerController, type PlayerMode } from './PlayerController';
 import type { ParticleSystem } from '../rendering/SnowTrailSystem';
 import type { SnowballSystem } from './SnowballSystem';
 import type { ZoneBaddie } from './ZoneBaddie';
@@ -27,6 +27,9 @@ export class DwarfCompanionController {
 
   private readonly rig: GnomeRig;
   private readonly targetPos = new THREE.Vector3();
+  private readonly prevPos = new THREE.Vector3();
+  private readonly renderPos = new THREE.Vector3();
+  private prevYaw = 0;
   private speed = 0;
   private sledPuffTimer = 0;
   private facingBaddieTimer = 0;
@@ -47,11 +50,34 @@ export class DwarfCompanionController {
     this.group.visible = false;
   }
 
+  snapshotPrevPose(): void {
+    this.prevPos.copy(this.position);
+    this.prevYaw = this.yaw;
+  }
+
+  syncRenderSnapshot(): void {
+    this.prevPos.copy(this.position);
+    this.renderPos.copy(this.position);
+    this.prevYaw = this.yaw;
+    this.rig.root.position.copy(this.position);
+    this.rig.root.rotation.y = this.yaw;
+  }
+
+  applyRenderBlend(alpha: number): void {
+    if (!this.active || !this.group.visible) return;
+    const t = THREE.MathUtils.clamp(alpha, 0, 1);
+    this.renderPos.lerpVectors(this.prevPos, this.position, t);
+    this.rig.root.position.copy(this.renderPos);
+    this.rig.root.rotation.y = lerpAngle(this.prevYaw, this.yaw, t);
+  }
+
   setActive(active: boolean): void {
     this.active = active;
     this.group.visible = active;
     if (!active) {
       this.speed = 0;
+    } else {
+      this.syncRenderSnapshot();
     }
   }
 
@@ -62,8 +88,7 @@ export class DwarfCompanionController {
     const y = terrain.getHeight(bx, bz);
     this.position.set(bx, y, bz);
     this.yaw = player.yaw;
-    this.rig.root.position.copy(this.position);
-    this.rig.root.rotation.y = this.yaw;
+    this.syncRenderSnapshot();
   }
 
   update(
@@ -115,6 +140,7 @@ export class DwarfCompanionController {
         this.targetPos.z,
       );
       this.speed = 0;
+      this.syncRenderSnapshot();
     } else if (gap > 0.55) {
       const maxSpd = isSledding ? Math.max(9.8, playerHorizSpeed * 1.16) : 6.8;
       const moveSpd = Math.min(maxSpd, gap * 3.3);

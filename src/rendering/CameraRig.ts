@@ -29,6 +29,11 @@ export class CameraRig {
   private effectivePitch = CAMERA_DEFAULT_PITCH;
   private currentDistance = CAMERA_DEFAULT_DIST;
   private currentLookAt = new THREE.Vector3();
+  private readonly simPosition = new THREE.Vector3();
+  private readonly prevPosition = new THREE.Vector3();
+  private readonly prevLookAt = new THREE.Vector3();
+  private readonly renderPosition = new THREE.Vector3();
+  private readonly renderLookAt = new THREE.Vector3();
   private baseFov = 48;
   private initialized = false;
   private shakeIntensity = 0;
@@ -62,6 +67,34 @@ export class CameraRig {
     );
   }
 
+  /** Restores real camera pose before a fixed step and snapshots it as the previous pose. */
+  snapshotPrevPose(): void {
+    if (this.initialized) {
+      this.camera.position.copy(this.simPosition);
+    }
+    this.prevPosition.copy(this.simPosition);
+    this.prevLookAt.copy(this.currentLookAt);
+  }
+
+  /** Resets previous & current render snapshots to the camera's current pose (for snaps/teleports/photo mode). */
+  syncRenderSnapshot(): void {
+    this.simPosition.copy(this.camera.position);
+    this.prevPosition.copy(this.camera.position);
+    this.renderPosition.copy(this.camera.position);
+    this.prevLookAt.copy(this.currentLookAt);
+    this.renderLookAt.copy(this.currentLookAt);
+  }
+
+  /** Blends visual camera position & look-at target for high-refresh rendering without altering real camera state. */
+  applyRenderBlend(alpha: number): void {
+    if (!this.initialized) return;
+    const t = THREE.MathUtils.clamp(alpha, 0, 1);
+    this.renderPosition.lerpVectors(this.prevPosition, this.simPosition, t);
+    this.renderLookAt.lerpVectors(this.prevLookAt, this.currentLookAt, t);
+    this.camera.position.copy(this.renderPosition);
+    this.camera.lookAt(this.renderLookAt);
+  }
+
   snapTo(target: THREE.Vector3): void {
     this.currentLookAt.copy(target).add(new THREE.Vector3(0, 1.3, 0));
     this.effectivePitch = this.pitch;
@@ -75,6 +108,7 @@ export class CameraRig {
       this.computeSphericalPos(target, this.currentDistance, this.effectivePitch),
     );
     this.camera.lookAt(this.currentLookAt);
+    this.syncRenderSnapshot();
   }
 
   snapBehind(target: THREE.Vector3, playerYaw: number): void {
@@ -91,8 +125,10 @@ export class CameraRig {
   }
 
   setCustomPose(pos: THREE.Vector3, lookAt: THREE.Vector3, fov = 48): void {
+    this.currentLookAt.copy(lookAt);
     this.camera.position.copy(pos);
     this.camera.lookAt(lookAt);
+    this.syncRenderSnapshot();
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -254,9 +290,10 @@ export class CameraRig {
       this.camera.position.copy(desiredPos);
       this.currentLookAt.copy(desiredLook);
       this.initialized = true;
+      this.syncRenderSnapshot();
     } else {
       const follow = 1 - Math.exp(-8.5 * dt);
-      this.camera.position.lerp(desiredPos, follow);
+      this.camera.position.copy(this.simPosition).lerp(desiredPos, follow);
       this.currentLookAt.lerp(desiredLook, follow);
     }
 
@@ -270,6 +307,7 @@ export class CameraRig {
       if (this.shakeTimer === 0) this.shakeIntensity = 0;
     }
 
+    this.simPosition.copy(this.camera.position);
     this.camera.lookAt(this.currentLookAt);
   }
 }

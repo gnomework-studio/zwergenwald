@@ -8,7 +8,7 @@ import {
   type CompanionManager,
 } from './CompanionManager';
 import type { HeightmapTerrain } from '../world/HeightmapTerrain';
-import type { PlayerController } from './PlayerController';
+import { lerpAngle, type PlayerController } from './PlayerController';
 import type { ParticleSystem } from '../rendering/SnowTrailSystem';
 import type { ScarfStyle, ZoneId } from '../types';
 
@@ -31,10 +31,36 @@ export class CompanionController {
   private speed = 0;
 
   private readonly targetPos = new THREE.Vector3();
+  private readonly prevPos = new THREE.Vector3();
+  private readonly renderPos = new THREE.Vector3();
+  private prevYaw = 0;
   private readonly frustum = new THREE.Frustum();
   private readonly projScreenMatrix = new THREE.Matrix4();
   private readonly hitSphere = new THREE.Sphere();
   private readonly tmpVec = new THREE.Vector3();
+
+  snapshotPrevPose(): void {
+    this.prevPos.copy(this.position);
+    this.prevYaw = this.yaw;
+  }
+
+  syncRenderSnapshot(): void {
+    this.prevPos.copy(this.position);
+    this.renderPos.copy(this.position);
+    this.prevYaw = this.yaw;
+    if (this.rig) {
+      this.rig.root.position.copy(this.position);
+      this.rig.root.rotation.y = this.yaw;
+    }
+  }
+
+  applyRenderBlend(alpha: number): void {
+    if (!this.rig) return;
+    const t = THREE.MathUtils.clamp(alpha, 0, 1);
+    this.renderPos.lerpVectors(this.prevPos, this.position, t);
+    this.rig.root.position.copy(this.renderPos);
+    this.rig.root.rotation.y = lerpAngle(this.prevYaw, this.yaw, t);
+  }
 
   syncRig(manager: CompanionManager, playerScarf: ScarfStyle = 'gold'): void {
     const active = manager.getActive();
@@ -58,6 +84,7 @@ export class CompanionController {
       this.currentFormId = active.formId;
       this.group.add(this.rig.root);
       this.rig.triggerSquash(1.3);
+      this.syncRenderSnapshot();
     }
 
     if (this.rig) {
@@ -75,10 +102,7 @@ export class CompanionController {
     const y = terrain.getHeight(backX, backZ);
     this.position.set(backX, y, backZ);
     this.yaw = player.yaw;
-    if (this.rig) {
-      this.rig.root.position.copy(this.position);
-      this.rig.root.rotation.y = this.yaw;
-    }
+    this.syncRenderSnapshot();
   }
 
   triggerCareVisual(
@@ -200,6 +224,7 @@ export class CompanionController {
         this.position.set(ov.x, terrain.getHeight(ov.x, ov.z), ov.z);
         this.speed = 0;
         this.idleTimer = 3;
+        this.syncRenderSnapshot();
       } else {
         const dx = ov.x - this.position.x;
         const dz = ov.z - this.position.z;
@@ -259,6 +284,7 @@ export class CompanionController {
           this.position.z = this.targetPos.z;
           this.position.y = terrain.getHeight(this.position.x, this.position.z);
           this.speed = 0;
+          this.syncRenderSnapshot();
         } else if (gap > 0.55) {
           const baseMax = isSledding ? Math.max(9.5, playerHorizSpeed * 1.15) : 6.4;
           const maxSpd = baseMax * mood.followSpeedMultiplier;

@@ -2191,6 +2191,113 @@ describe('Bug Fix Regressions', () => {
       expect(hasRest).toBe(true);
     }
   });
+
+  it('Follow-up 1: CameraRig, player, companion, and dwarf blend in lockstep at 120 Hz without feedback drift', () => {
+    const terrain = new HeightmapTerrain(200, () => 0, () => 'snow');
+    const collisions = new CollisionWorld(200);
+    const player = new PlayerController();
+    player.resetTo(0, 0, terrain, Math.PI);
+
+    // Reference camera that never blends vs camera that blends every 120 Hz frame
+    const camRef = new CameraRig(16 / 9);
+    const camBlend = new CameraRig(16 / 9);
+    camRef.snapBehind(player.position, player.yaw);
+    camBlend.snapBehind(player.position, player.yaw);
+
+    const dwarf = new DwarfCompanionController();
+    dwarf.setActive(true);
+    dwarf.snapNearPlayer(player, terrain);
+    const bus = new EventBus();
+    const particles = new ParticleSystem();
+    const snowballs = new SnowballSystem(bus, particles);
+
+    const walkInput = {
+      moveX: 0,
+      moveZ: -1,
+      jumpPressed: false,
+      jumpHeld: false,
+      interactPressed: false,
+      sledPressed: false,
+      lanternPressed: false,
+      alpenhornPressed: false,
+      snowballPressed: false,
+      aimHeld: false,
+      aimReleased: false,
+      pausePressed: false,
+      cameraYawDelta: 0,
+      cameraPitchDelta: 0,
+      cameraRecenterPressed: false,
+      bellKey: 0,
+      mouseNdcX: 0,
+      mouseNdcY: 0,
+      mouseAimMoved: false,
+      aimMouseDeltaX: 0,
+      aimMouseDeltaY: 0,
+    };
+
+    const fixedDt = 1 / 60;
+    let accum = 0;
+    const prevPlayerPos = player.position.clone();
+    const renderPlayerPos = player.position.clone();
+    const dists: number[] = [];
+
+    // Run 3 seconds at 120 Hz (360 frames)
+    for (let f = 0; f < 360; f++) {
+      accum += 1 / 120;
+      while (accum >= fixedDt) {
+        accum -= fixedDt;
+        prevPlayerPos.copy(player.position);
+        camBlend.snapshotPrevPose();
+        dwarf.snapshotPrevPose();
+
+        const fb = player.update(fixedDt, walkInput, camBlend.yaw, terrain, collisions, false);
+        dwarf.update(fixedDt, f / 120, player, terrain, snowballs, particles, bus, {
+          inInterior: false,
+          paused: false,
+          reducedMotion: false,
+        });
+        camRef.update(fixedDt, player.position, 0, [], false, 0, {
+          mode: 'follow',
+          playerYaw: player.yaw,
+          moveSpeed: fb.speed,
+          isAiming: false,
+        });
+        camBlend.update(fixedDt, player.position, 0, [], false, 0, {
+          mode: 'follow',
+          playerYaw: player.yaw,
+          moveSpeed: fb.speed,
+          isAiming: false,
+        });
+      }
+
+      const alpha = Math.max(0, Math.min(1, accum / fixedDt));
+      renderPlayerPos.lerpVectors(prevPlayerPos, player.position, alpha);
+      camBlend.applyRenderBlend(alpha);
+      dwarf.applyRenderBlend(alpha);
+      if (f >= 120) {
+        dists.push(camBlend.camera.position.distanceTo(renderPlayerPos));
+      }
+    }
+
+    // 1. Steady-state average per-frame player-to-camera gap change at 120 Hz must stay tiny (< 0.1 cm!)
+    let sumDelta = 0;
+    for (let i = 1; i < dists.length; i++) {
+      sumDelta += Math.abs(dists[i] - dists[i - 1]);
+    }
+    const avgDeltaCm = (sumDelta / (dists.length - 1)) * 100;
+    expect(avgDeltaCm).toBeLessThan(0.1);
+
+    // 2. Restoring before fixed step guarantees blended camera never drifts away from unblended reference
+    camBlend.applyRenderBlend(1);
+    expect(camBlend.camera.position.distanceTo(camRef.camera.position)).toBeLessThan(1e-5);
+
+    // 3. setCustomPose resets previous snapshot so applyRenderBlend(0) stays on custom pose (no photo-mode shake)
+    const customPos = new THREE.Vector3(10, 8, 12);
+    const customLook = new THREE.Vector3(0, 1, 0);
+    camBlend.setCustomPose(customPos, customLook, 46);
+    camBlend.applyRenderBlend(0);
+    expect(camBlend.camera.position.distanceTo(customPos)).toBeLessThan(1e-5);
+  });
 });
 
 
