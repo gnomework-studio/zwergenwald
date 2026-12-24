@@ -2298,6 +2298,58 @@ describe('Bug Fix Regressions', () => {
     camBlend.applyRenderBlend(0);
     expect(camBlend.camera.position.distanceTo(customPos)).toBeLessThan(1e-5);
   });
+
+  it('Follow-up 2: grounded player at full speed stops immediately (< 0.1 m drift) over 2 frozen seconds', () => {
+    const terrain = new HeightmapTerrain(100, () => 0.35, () => 'snow');
+    const collisions = new CollisionWorld(100);
+    const input = {
+      moveX: 0,
+      moveZ: -1,
+      jumpPressed: false,
+      jumpHeld: false,
+      interactPressed: false,
+      sledPressed: false,
+      lanternPressed: false,
+      alpenhornPressed: false,
+      snowballPressed: false,
+      aimHeld: true,
+      aimReleased: false,
+      pausePressed: false,
+      cameraYawDelta: 0,
+      cameraPitchDelta: 0,
+      cameraRecenterPressed: false,
+      bellKey: 0,
+      mouseNdcX: 0,
+      mouseNdcY: 0,
+      mouseAimMoved: false,
+      aimMouseDeltaX: 0,
+      aimMouseDeltaY: 0,
+    };
+
+    // Walking at full speed (6.6 m/s) -> freezes in place
+    const walker = new PlayerController();
+    walker.resetTo(0, 0, terrain, 0);
+    walker.velocity.set(6.6, 0, 0);
+    const startWalkPos = walker.position.clone();
+    for (let i = 0; i < 120; i++) {
+      walker.update(1 / 60, input, 0, terrain, collisions, true);
+    }
+    expect(walker.position.distanceTo(startWalkPos)).toBeLessThan(0.1);
+    expect(walker.grounded).toBe(true);
+
+    // Sledding at full speed on snow -> also freezes in place without sliding
+    const sledder = new PlayerController();
+    sledder.resetTo(0, 0, terrain, 0);
+    sledder.sledUnlocked = true;
+    sledder.mode = 'SLEDDING';
+    sledder.velocity.set(10.0, 0, 0);
+    const startSledPos = sledder.position.clone();
+    for (let i = 0; i < 120; i++) {
+      sledder.update(1 / 60, input, 0, terrain, collisions, true);
+    }
+    expect(sledder.position.distanceTo(startSledPos)).toBeLessThan(0.1);
+    expect(sledder.mode).toBe('SLEDDING');
+  });
 });
 
 

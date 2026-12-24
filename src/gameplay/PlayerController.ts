@@ -90,13 +90,15 @@ export class PlayerController {
     if (this.iceSlipCooldown > 0) this.iceSlipCooldown -= dt;
 
     if (frozenInput) {
-      this.velocity.x *= Math.pow(0.05, dt);
-      this.velocity.z *= Math.pow(0.05, dt);
-
       if (this.mode === 'CLIMBING') {
         // Frozen climber stays safely latched without losing stamina or slipping
-        this.velocity.y = 0;
-      } else if (!this.grounded) {
+        this.velocity.set(0, 0, 0);
+      } else if (this.grounded) {
+        this.velocity.x = 0;
+        this.velocity.z = 0;
+      } else {
+        this.velocity.x *= Math.pow(0.05, dt);
+        this.velocity.z *= Math.pow(0.05, dt);
         if (this.mode === 'GLIDING') {
           this.mode = 'AIRBORNE';
         }
