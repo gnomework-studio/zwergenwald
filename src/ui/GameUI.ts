@@ -100,6 +100,29 @@ export function updateConfirmReleaseGate(
   return anyActionHeld || anyActionPressed;
 }
 
+export interface BlurElementLike {
+  tagName?: string;
+  getAttribute?: (name: string) => string | null;
+  blur?: () => void;
+}
+
+/**
+ * Blurs a focused button once all modals/overlays close and gameplay resumes,
+ * preventing Space/Enter from re-clicking a lingering HUD button instead of jumping/interacting.
+ */
+export function blurButtonOnGameplayResume(
+  modalOrOverlayOpen: boolean,
+  activeEl?: BlurElementLike | null,
+): boolean {
+  if (modalOrOverlayOpen || !activeEl) return false;
+  const isButton =
+    activeEl.tagName?.toUpperCase() === 'BUTTON' ||
+    activeEl.getAttribute?.('role') === 'button';
+  if (!isButton || typeof activeEl.blur !== 'function') return false;
+  activeEl.blur();
+  return true;
+}
+
 export interface UICallbacks {
   onStartNew: () => void;
   shouldConfirmStartNew?: () => boolean;
@@ -254,8 +277,42 @@ export class GameUI {
     this.cb = cb;
     this.renderShell();
     this.setupTouchControls();
+    this.setupHudFocusReset();
     this.setupVisualViewportSync();
     this.syncOverlayState();
+  }
+
+  private setupHudFocusReset(): void {
+    const hudAndTouchIds = [
+      '#btn-companion',
+      '#btn-photo',
+      '#btn-scrapbook',
+      '#btn-map',
+      '#btn-pause',
+      '#goal-pill',
+      '#interact-prompt',
+      '#btn-minigame-stop',
+      '#tb-horn',
+      '#tb-lantern',
+      '#tb-sled',
+      '#tb-snow',
+      '#tb-jump',
+    ];
+    for (const sel of hudAndTouchIds) {
+      const btn = this.root.querySelector<HTMLButtonElement>(sel);
+      if (!btn) continue;
+      btn.addEventListener('click', (e) => {
+        // Blur after mouse/touch clicks (or any click that left gameplay active) when no modal opened
+        if (!this.isModalOpen && (e.detail > 0 || document.activeElement === btn)) {
+          btn.blur();
+        }
+      });
+      btn.addEventListener('pointerup', () => {
+        if (!this.isModalOpen && document.activeElement === btn) {
+          btn.blur();
+        }
+      });
+    }
   }
 
   private setupVisualViewportSync(): void {
@@ -273,6 +330,9 @@ export class GameUI {
   private syncOverlayState(): void {
     const suppressTouch = this.isModalOpen || this.bellPanel.classList.contains('open');
     this.root.classList.toggle('touch-suppressed', suppressTouch);
+    if (!suppressTouch && typeof document !== 'undefined') {
+      blurButtonOnGameplayResume(false, document.activeElement as BlurElementLike | null);
+    }
   }
 
   private renderShell(): void {

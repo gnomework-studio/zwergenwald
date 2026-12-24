@@ -10,6 +10,7 @@ import {
   SaveManager,
 } from '../src/core/SaveManager';
 import {
+  blurButtonOnGameplayResume,
   resolveNewGameRequest,
   stepResetConfirmChoice,
   updateConfirmReleaseGate,
@@ -2375,6 +2376,44 @@ describe('Bug Fix Regressions', () => {
     // Unlocks only once all accept/cancel keys & buttons are released
     expect(updateConfirmReleaseGate(true, false, false)).toBe(false);
     expect(updateConfirmReleaseGate(false, true, true)).toBe(false);
+  });
+
+  it('Follow-up 3b: blurs focused buttons when modals close to gameplay while preserving focus inside open menus', () => {
+    let blurred = 0;
+    const hudBtn = {
+      tagName: 'BUTTON',
+      blur: () => {
+        blurred += 1;
+      },
+    };
+    const roleBtn = {
+      tagName: 'DIV',
+      getAttribute: (name: string) => (name === 'role' ? 'button' : null),
+      blur: () => {
+        blurred += 1;
+      },
+    };
+    const inputField = {
+      tagName: 'INPUT',
+      blur: () => {
+        blurred += 1;
+      },
+    };
+
+    // While a modal is still open (e.g. cancelling save warning back to Pause/Title), focus stays untouched!
+    expect(blurButtonOnGameplayResume(true, hudBtn)).toBe(false);
+    expect(blurred).toBe(0);
+
+    // When the last modal closes and play resumes, focused buttons are blurred cleanly
+    expect(blurButtonOnGameplayResume(false, hudBtn)).toBe(true);
+    expect(blurred).toBe(1);
+    expect(blurButtonOnGameplayResume(false, roleBtn)).toBe(true);
+    expect(blurred).toBe(2);
+
+    // Non-button elements are left untouched
+    expect(blurButtonOnGameplayResume(false, inputField)).toBe(false);
+    expect(blurButtonOnGameplayResume(false, null)).toBe(false);
+    expect(blurred).toBe(2);
   });
 });
 
